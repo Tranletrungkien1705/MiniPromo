@@ -45,7 +45,7 @@ public class ApiV1Controller(IPromoService svc, ICache cache, ITenantContext ten
         var stat = await svc.StatAsync(id);
         return Ok(new
         {
-            c.Id, c.Code, c.Name, c.Description, c.FromDate, c.ToDate, c.LoseWeight,
+            c.Id, c.Code, c.Name, c.Description, c.FromDate, c.ToDate, c.LoseWeight, c.BudgetCap,
             status = (int)c.Status, statusText = Ui.Camp(c.Status).text, live = c.IsLiveNow,
             plays = stat.Plays, wins = stat.Wins, valueAwarded = stat.ValueAwarded,
             prizes = c.Prizes.Select(p => new { p.Id, p.Name, p.Tier, p.Value, p.Quantity, p.Awarded, remaining = p.Remaining, p.Weight })
@@ -60,8 +60,10 @@ public class ApiV1Controller(IPromoService svc, ICache cache, ITenantContext ten
             Code = r.Code ?? "", Name = r.Name, Description = r.Description,
             FromDate = r.FromDate == default ? DateTime.Today : r.FromDate,
             ToDate = r.ToDate == default ? DateTime.Today.AddMonths(1) : r.ToDate,
-            LoseWeight = r.LoseWeight <= 0 ? 100 : r.LoseWeight
+            LoseWeight = r.LoseWeight <= 0 ? 100 : r.LoseWeight,
+            BudgetCap = r.BudgetCap < 0 ? 0 : r.BudgetCap
         });
+        if (ok) await cache.RemoveByPrefixAsync($"promo:dash:{tenant.OrgId}");
         return ok ? Ok(new { id }) : BadRequest(new { error = msg });
     }
 
@@ -69,6 +71,7 @@ public class ApiV1Controller(IPromoService svc, ICache cache, ITenantContext ten
     public async Task<IActionResult> SetStatus(int id, [FromBody] StatusReq r)
     {
         var (ok, msg) = await svc.SetStatusAsync(id, (CampaignStatus)r.Status);
+        if (ok) await cache.RemoveByPrefixAsync($"promo:dash:{tenant.OrgId}");
         return ok ? Ok(new { ok, msg }) : BadRequest(new { ok, error = msg });
     }
 
@@ -76,6 +79,7 @@ public class ApiV1Controller(IPromoService svc, ICache cache, ITenantContext ten
     public async Task<IActionResult> AddPrize(int id, [FromBody] PrizeReq r)
     {
         var (ok, msg) = await svc.AddPrizeAsync(new Prize { CampaignId = id, Name = r.Name, Tier = r.Tier ?? "", Value = r.Value, Quantity = r.Quantity, Weight = r.Weight <= 0 ? 1 : r.Weight });
+        if (ok) await cache.RemoveByPrefixAsync($"promo:dash:{tenant.OrgId}");
         return ok ? Ok(new { ok }) : BadRequest(new { error = msg });
     }
 
@@ -92,6 +96,7 @@ public class ApiV1Controller(IPromoService svc, ICache cache, ITenantContext ten
     public async Task<IActionResult> SetClaim(int id, [FromBody] ClaimReq r)
     {
         var (ok, msg) = await svc.SetClaimAsync(id, (ClaimStatus)r.Status);
+        if (ok) await cache.RemoveByPrefixAsync($"promo:dash:{tenant.OrgId}");
         return ok ? Ok(new { ok, msg }) : BadRequest(new { ok, error = msg });
     }
 
@@ -100,16 +105,43 @@ public class ApiV1Controller(IPromoService svc, ICache cache, ITenantContext ten
     public async Task<IActionResult> Play([FromBody] PlayReq r)
     {
         var o = await svc.PlayAsync(r.CampaignCode ?? "", r.Code ?? "", r.Name, r.Phone);
+        if (o.ok) await cache.RemoveByPrefixAsync($"promo:dash:{tenant.OrgId}");
         return o.ok ? Ok(new { ok = o.ok, msg = o.msg, win = o.win, prize = o.prizeName, value = o.prizeValue })
                     : BadRequest(new { ok = o.ok, error = o.msg });
+    }
+
+    [HttpGet("vouchers")]
+    public async Task<IActionResult> Vouchers([FromQuery] int? campaignId, [FromQuery] VoucherStatus? status)
+        => Ok((await svc.VouchersAsync(campaignId, status)).Select(v => new
+        {
+            v.Id, v.CampaignId, campaign = v.Campaign?.Name, campaignCode = v.Campaign?.Code,
+            v.Code, v.DiscountValue, status = (int)v.Status, statusText = Ui.Voucher(v.Status).text, statusCss = Ui.Voucher(v.Status).css,
+            v.RedeemedBy, v.RedeemedPhone, v.RedeemedAt, v.ExpiresAt, v.CreatedAt
+        }));
+
+    [HttpPost("campaigns/{id:int}/vouchers/generate")]
+    public async Task<IActionResult> GenerateVouchers(int id, [FromBody] GenVoucherReq r)
+    {
+        var (ok, msg, added) = await svc.GenerateVouchersAsync(id, r.Count, r.Prefix ?? "", r.DiscountValue, r.ExpiresAt);
+        return ok ? Ok(new { ok, msg, added }) : BadRequest(new { ok, error = msg });
+    }
+
+    [HttpPost("vouchers/redeem")]
+    public async Task<IActionResult> RedeemVoucher([FromBody] RedeemVoucherReq r)
+    {
+        var o = await svc.RedeemVoucherAsync(r.CampaignCode ?? "", r.Code ?? "", r.Name, r.Phone);
+        if (o.ok) await cache.RemoveByPrefixAsync($"promo:dash:{tenant.OrgId}");
+        return o.ok ? Ok(new { o.ok, o.msg, o.code, o.discountValue }) : BadRequest(new { o.ok, error = o.msg });
     }
 }
 
 public record DashDto(int Campaigns, int Running, int TotalPlays, int TotalWins, decimal ValueAwarded, List<TopDto> Top);
 public record TopDto(string Campaign, int Plays, int Wins, decimal ValueAwarded);
 
-public class CampaignReq { public string Name { get; set; } = ""; public string? Code { get; set; } public string? Description { get; set; } public DateTime FromDate { get; set; } public DateTime ToDate { get; set; } public int LoseWeight { get; set; } }
+public class CampaignReq { public string Name { get; set; } = ""; public string? Code { get; set; } public string? Description { get; set; } public DateTime FromDate { get; set; } public DateTime ToDate { get; set; } public int LoseWeight { get; set; } public decimal BudgetCap { get; set; } }
 public class StatusReq { public int Status { get; set; } }
 public class PrizeReq { public string Name { get; set; } = ""; public string? Tier { get; set; } public decimal Value { get; set; } public int Quantity { get; set; } public int Weight { get; set; } }
 public class ClaimReq { public int Status { get; set; } }
 public class PlayReq { public string? CampaignCode { get; set; } public string? Code { get; set; } public string? Name { get; set; } public string? Phone { get; set; } }
+public class GenVoucherReq { public int Count { get; set; } = 10; public string? Prefix { get; set; } public decimal DiscountValue { get; set; } = 100_000; public DateTime? ExpiresAt { get; set; } }
+public class RedeemVoucherReq { public string? CampaignCode { get; set; } public string? Code { get; set; } public string? Name { get; set; } public string? Phone { get; set; } }

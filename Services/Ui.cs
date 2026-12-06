@@ -19,4 +19,12 @@ public static class Ui
         ClaimStatus.Claimed => ("Đã trao", "success"),
         _ => ("—", "light")
     };
+
+    public static (string text, string css) Voucher(VoucherStatus s) => s switch
+    {
+        VoucherStatus.Unused => ("Chưa dùng", "info"),
+        VoucherStatus.Redeemed => ("Đã sử dụng", "success"),
+        VoucherStatus.Expired => ("Hết hạn", "secondary"),
+        _ => (s.ToString(), "secondary")
+    };
 }

@@ -5,6 +5,7 @@ using MiniPromo.Models;
 namespace MiniPromo.Services;
 
 public record PlayOutcome(bool ok, string msg, bool win, string? prizeName, decimal prizeValue);
+public record RedeemOutcome(bool ok, string msg, string? code, decimal discountValue);
 public record CampaignStat(Campaign Campaign, int Plays, int Wins, int PrizesTotal, int PrizesLeft, decimal ValueAwarded);
 public record PromoDash(int Campaigns, int Running, int TotalPlays, int TotalWins, decimal ValueAwarded, List<CampaignStat> Top);
 
@@ -20,6 +21,9 @@ public interface IPromoService
     Task<List<Entry>> EntriesAsync(int? campaignId, PlayResult? result);
     Task<PlayOutcome> PlayAsync(string campaignCode, string playCode, string? name, string? phone);
     Task<(bool ok, string msg)> SetClaimAsync(int entryId, ClaimStatus status);
+    Task<List<Voucher>> VouchersAsync(int? campaignId, VoucherStatus? status);
+    Task<(bool ok, string msg, int added)> GenerateVouchersAsync(int campaignId, int count, string prefix, decimal discountValue, DateTime? expiresAt);
+    Task<RedeemOutcome> RedeemVoucherAsync(string campaignCode, string voucherCode, string? customerName, string? phone);
     Task<PromoDash> DashboardAsync();
 }
 
@@ -78,8 +82,15 @@ public class PromoService(AppDbContext db) : IPromoService
         if (await db.Entries.IgnoreQueryFilters().AnyAsync(e => e.CampaignId == c.Id && e.Code == playCode))
             return new(false, "Mã này đã được sử dụng.", false, null, 0);
 
-        // Vòng quay có trọng số: các giải còn suất + bucket "trượt".
-        var prizes = c.Prizes.Where(p => p.Remaining > 0).ToList();
+        // Vòng quay có trọng số: các giải còn suất + tuân thủ trần ngân sách BudgetCap + bucket "trượt".
+        var awardedSoFar = c.Prizes.Sum(p => p.Value * p.Awarded);
+        var voucherRedeemedSoFar = c.BudgetCap > 0
+            ? (await db.Vouchers.IgnoreQueryFilters()
+                .Where(v => v.CampaignId == c.Id && v.Status == VoucherStatus.Redeemed)
+                .Select(v => v.DiscountValue).ToListAsync()).Sum()
+            : 0m;
+        var spentBudget = awardedSoFar + voucherRedeemedSoFar;
+        var prizes = c.Prizes.Where(p => p.Remaining > 0 && (c.BudgetCap <= 0 || spentBudget + p.Value <= c.BudgetCap)).ToList();
         Prize? won = null;
         if (prizes.Count > 0)
         {
@@ -104,16 +115,18 @@ public class PromoService(AppDbContext db) : IPromoService
 
         if (won != null)
         {
-            // Kiểm tra lại suất (chống phát vượt do đua/nhiều tab).
-            var fresh = await db.Prizes.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.Id == won.Id);
-            if (fresh != null && fresh.Awarded < fresh.Quantity)
+            // Guard nguyên tử chống race condition / phát vượt số suất: chỉ tăng Awarded nếu Awarded < Quantity.
+            var updated = await db.Prizes.IgnoreQueryFilters()
+                .Where(p => p.Id == won.Id && p.Awarded < p.Quantity)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.Awarded, p => p.Awarded + 1));
+            if (updated == 1)
             {
-                fresh.Awarded += 1;
-                entry.Result = PlayResult.Win; entry.PrizeId = fresh.Id; entry.PrizeName = fresh.Name;
+                await db.Entry(won).ReloadAsync();
+                entry.Result = PlayResult.Win; entry.PrizeId = won.Id; entry.PrizeName = won.Name;
                 entry.Claim = ClaimStatus.Pending;
                 db.Entries.Add(entry);
                 await db.SaveChangesAsync();
-                return new(true, "Chúc mừng bạn đã trúng thưởng!", true, fresh.Name, fresh.Value);
+                return new(true, "Chúc mừng bạn đã trúng thưởng!", true, won.Name, won.Value);
             }
         }
 
@@ -145,6 +158,73 @@ public class PromoService(AppDbContext db) : IPromoService
         if (e == null || e.Result != PlayResult.Win) return (false, "Không hợp lệ.");
         e.Claim = status; await db.SaveChangesAsync();
         return (true, status == ClaimStatus.Claimed ? "Đã trao giải." : "Đã cập nhật.");
+    }
+
+    public Task<List<Voucher>> VouchersAsync(int? campaignId, VoucherStatus? status)
+    {
+        var q = db.Vouchers.Include(v => v.Campaign).AsQueryable();
+        if (campaignId.HasValue) q = q.Where(v => v.CampaignId == campaignId.Value);
+        if (status.HasValue) q = q.Where(v => v.Status == status.Value);
+        return q.OrderByDescending(v => v.Id).Take(300).ToListAsync();
+    }
+
+    public async Task<(bool ok, string msg, int added)> GenerateVouchersAsync(int campaignId, int count, string prefix, decimal discountValue, DateTime? expiresAt)
+    {
+        if (count is < 1 or > 500) return (false, "Số lượng mỗi đợt phải từ 1 đến 500.", 0);
+        if (discountValue <= 0) return (false, "Giá trị voucher phải > 0.", 0);
+        var c = await db.Campaigns.FirstOrDefaultAsync(x => x.Id == campaignId);
+        if (c == null) return (false, "Không tìm thấy chiến dịch.", 0);
+
+        var pfx = string.IsNullOrWhiteSpace(prefix) ? c.Code : prefix.Trim().ToUpperInvariant();
+        var exp = expiresAt ?? c.ToDate;
+        var exist = (await db.Vouchers.IgnoreQueryFilters().Where(v => v.CampaignId == campaignId).Select(v => v.Code).ToListAsync()).ToHashSet();
+        int added = 0;
+        for (int i = 0; i < count; i++)
+        {
+            var code = $"{pfx}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
+            if (!exist.Add(code)) continue;
+            db.Vouchers.Add(new Voucher { OrgId = c.OrgId, CampaignId = c.Id, Code = code, DiscountValue = discountValue, ExpiresAt = exp });
+            added++;
+        }
+        await db.SaveChangesAsync();
+        return (true, $"Đã phát hành {added} mã voucher.", added);
+    }
+
+    public async Task<RedeemOutcome> RedeemVoucherAsync(string campaignCode, string voucherCode, string? customerName, string? phone)
+    {
+        if (string.IsNullOrWhiteSpace(voucherCode)) return new(false, "Cần nhập mã voucher.", null, 0);
+        var c = await GetByCodeAsync(campaignCode);
+        if (c == null) return new(false, "Chiến dịch không tồn tại.", null, 0);
+        if (!c.IsLiveNow) return new(false, "Chiến dịch chưa mở hoặc đã kết thúc.", null, 0);
+
+        var code = voucherCode.Trim().ToUpperInvariant();
+        var v = await db.Vouchers.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.CampaignId == c.Id && x.Code == code);
+        if (v == null) return new(false, "Mã voucher không tồn tại trong chiến dịch.", null, 0);
+        if (v.Status == VoucherStatus.Redeemed) return new(false, "Mã voucher đã được sử dụng.", null, 0);
+        if (v.Status == VoucherStatus.Expired || DateTime.Today > v.ExpiresAt.Date) return new(false, "Mã voucher đã hết hạn.", null, 0);
+
+        if (c.BudgetCap > 0)
+        {
+            var awardedVal = c.Prizes.Sum(p => p.Value * p.Awarded);
+            var redeemedVal = (await db.Vouchers.IgnoreQueryFilters()
+                .Where(x => x.CampaignId == c.Id && x.Status == VoucherStatus.Redeemed)
+                .Select(x => x.DiscountValue).ToListAsync()).Sum();
+            if (awardedVal + redeemedVal + v.DiscountValue > c.BudgetCap)
+                return new(false, "Chiến dịch đã chạm trần ngân sách (Budget Cap).", null, 0);
+        }
+
+        var now = DateTime.UtcNow;
+        var updated = await db.Vouchers.IgnoreQueryFilters()
+            .Where(x => x.Id == v.Id && x.Status == VoucherStatus.Unused)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.Status, VoucherStatus.Redeemed)
+                .SetProperty(x => x.RedeemedBy, customerName)
+                .SetProperty(x => x.RedeemedPhone, phone)
+                .SetProperty(x => x.RedeemedAt, now));
+        if (updated != 1) return new(false, "Mã voucher vừa được sử dụng ở phiên khác.", null, 0);
+
+        await db.Entry(v).ReloadAsync();
+        return new(true, $"Áp dụng thành công voucher {v.Code} ({Ui.Money(v.DiscountValue)}).", v.Code, v.DiscountValue);
     }
 
     public async Task<PromoDash> DashboardAsync()

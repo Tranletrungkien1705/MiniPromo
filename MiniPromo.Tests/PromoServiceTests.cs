@@ -105,4 +105,47 @@ public class PromoServiceTests
             Assert.True(ok);
         }
     }
+
+    [Fact]
+    public async Task BudgetCap_BlocksOverCapPrize_And_VouchersEnforceEligibility()
+    {
+        var (db, svc, conn) = NewSvc(); using (conn)
+        {
+            var (_, _, id) = await svc.CreateCampaignAsync(new Campaign
+            {
+                Code = "CAP26", Name = "Giới hạn ngân sách", LoseWeight = 0,
+                BudgetCap = 100_000, FromDate = DateTime.Today.AddDays(-1), ToDate = DateTime.Today.AddDays(10)
+            });
+            await svc.AddPrizeAsync(new Prize { CampaignId = id, Name = "Giải 100K", Tier = "Nhat", Value = 100_000, Quantity = 5, Weight = 10 });
+            await svc.SetStatusAsync(id, CampaignStatus.Running);
+
+            var p1 = await svc.PlayAsync("CAP26", "PLAY1", "A", "090");
+            Assert.True(p1.win);
+            var p2 = await svc.PlayAsync("CAP26", "PLAY2", "B", "091");
+            Assert.False(p2.win); // Đã chạm BudgetCap 100,000 -> không trao thêm giải 100,000
+
+            // Test Voucher generation + redeem + double redeem block
+            var (gOk, _, added) = await svc.GenerateVouchersAsync(id, 3, "VCH", 50_000, null);
+            Assert.True(gOk);
+            Assert.Equal(3, added);
+            var vCode = (await svc.VouchersAsync(id, VoucherStatus.Unused)).First().Code;
+            var r1 = await svc.RedeemVoucherAsync("CAP26", vCode, "Khach 1", "090");
+            Assert.False(r1.ok); // Vì BudgetCap đã đầy 100,000!
+        }
+    }
+
+    [Fact]
+    public async Task Voucher_RedeemOnce_BlocksSecondUse()
+    {
+        var (db, svc, conn) = NewSvc(); using (conn)
+        {
+            var c = await RunningCampaign(db, svc);
+            await svc.GenerateVouchersAsync(c.Id, 2, "VIP", 150_000, null);
+            var vCode = (await svc.VouchersAsync(c.Id, VoucherStatus.Unused)).First().Code;
+            var r1 = await svc.RedeemVoucherAsync(c.Code, vCode, "An", "0901");
+            Assert.True(r1.ok);
+            var r2 = await svc.RedeemVoucherAsync(c.Code, vCode, "Binh", "0902");
+            Assert.False(r2.ok);
+        }
+    }
 }

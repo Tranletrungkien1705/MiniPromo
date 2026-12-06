@@ -5,6 +5,7 @@ public interface IOrgOwned { Guid OrgId { get; set; } }
 public enum CampaignStatus { Draft = 0, Running = 1, Ended = 2 }
 public enum PlayResult { Lose = 0, Win = 1 }
 public enum ClaimStatus { None = 0, Pending = 1, Claimed = 2 }
+public enum VoucherStatus { Unused = 0, Redeemed = 1, Expired = 2 }
 
 public class Org
 {
@@ -25,6 +26,7 @@ public class Campaign : IOrgOwned
     public DateTime ToDate { get; set; } = DateTime.Today.AddMonths(1);
     public CampaignStatus Status { get; set; } = CampaignStatus.Draft;
     public int LoseWeight { get; set; } = 100;           // Trọng số "không trúng" trong vòng quay
+    public decimal BudgetCap { get; set; } = 0;          // Trần ngân sách giải thưởng (0 = không giới hạn)
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public List<Prize> Prizes { get; set; } = new();
 
@@ -61,5 +63,21 @@ public class Entry : IOrgOwned
     public Prize? Prize { get; set; }
     public string? PrizeName { get; set; }               // Snapshot tên giải lúc trúng
     public ClaimStatus Claim { get; set; } = ClaimStatus.None;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class Voucher : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public int CampaignId { get; set; }
+    public Campaign? Campaign { get; set; }
+    public string Code { get; set; } = "";
+    public decimal DiscountValue { get; set; }
+    public VoucherStatus Status { get; set; } = VoucherStatus.Unused;
+    public string? RedeemedBy { get; set; }
+    public string? RedeemedPhone { get; set; }
+    public DateTime? RedeemedAt { get; set; }
+    public DateTime ExpiresAt { get; set; } = DateTime.Today.AddMonths(1);
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
