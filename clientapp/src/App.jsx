@@ -16,6 +16,8 @@ const Icon = ({ name, size = 16 }) => {
     case 'menu': return <svg {...p}><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="18" x2="21" y2="18" /></svg>
     case 'ext': return <svg {...p}><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /><polyline points="15 3 21 3 21 9" /><line x1="10" y1="14" x2="21" y2="3" /></svg>
     case 'plus': return <svg {...p}><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+    case 'excel': return <svg {...p}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="9" y1="13" x2="15" y2="19" /><line x1="15" y1="13" x2="9" y2="19" /></svg>
+    case 'pdf': return <svg {...p}><polyline points="6 9 6 2 18 2 18 9" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" /></svg>
     case 'close': return <svg {...p}><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
     default: return <svg {...p}><circle cx="12" cy="12" r="9" /></svg>
   }
@@ -199,6 +201,8 @@ function Layout() {
               <strong>{activeSub?.label}</strong>
             </div>
             <div className="row" style={{ gap: 8 }}>
+              <button type="button" className="btn ghost sm" onClick={() => api.exportPromoXlsx().catch(e => alert(e.message))}><Icon name="excel" size={14} /> Xuất Excel (.xlsx)</button>
+              <button type="button" className="btn ghost sm" onClick={() => api.exportPromoPdf().catch(e => alert(e.message))}><Icon name="pdf" size={14} /> In / Tải PDF</button>
               <button type="button" className="btn ghost sm" onClick={() => nav('/play')}><Icon name="spark" size={14} /> Quay thử ngay</button>
               <button type="button" className="btn sm" onClick={() => nav('/campaigns?new=1')}><Icon name="plus" size={14} /> Tạo chiến dịch</button>
             </div>
@@ -385,8 +389,14 @@ function Campaigns() {
     <>
       <div className="card">
         <div className="card-header">
-          <h1 className="card-title">Danh sách chiến dịch khuyến mãi</h1>
-          <button type="button" className="btn sm" onClick={() => setShow(true)}><Icon name="plus" size={14} /> Tạo chiến dịch</button>
+          <div>
+            <h1 className="card-title">Danh sách chiến dịch khuyến mãi</h1>
+          </div>
+          <div className="row" style={{ gap: 8 }}>
+            <button type="button" className="btn ghost sm" onClick={() => api.exportPromoXlsx().catch(e => alert(e.message))}><Icon name="excel" size={14} /> Xuất Excel (.xlsx)</button>
+            <button type="button" className="btn ghost sm" onClick={() => api.exportPromoPdf().catch(e => alert(e.message))}><Icon name="pdf" size={14} /> In / Tải PDF</button>
+            <button type="button" className="btn sm" onClick={() => setShow(true)}><Icon name="plus" size={14} /> Tạo chiến dịch</button>
+          </div>
         </div>
         <div className="table-wrap">
           <table>
@@ -458,7 +468,10 @@ function CampaignDetailDrawer({ id, onClose, onChanged }) {
             {c.status === 0 && <button type="button" className="btn sm" onClick={() => act(() => api.setStatus(id, 1), 'Đã kích hoạt chiến dịch.')} disabled={c.prizes.length === 0}>Kích hoạt chạy</button>}
             {c.status === 1 && <button type="button" className="btn gray sm" onClick={() => act(() => api.setStatus(id, 2), 'Đã kết thúc chiến dịch.')}>Kết thúc chiến dịch</button>}
           </div>
-          <button type="button" className="btn ghost sm" onClick={() => { onClose(); nav(`/play?code=${encodeURIComponent(c.code)}`) }}>Quay thử ngay</button>
+          <div className="row" style={{ gap: 6 }}>
+            <button type="button" className="btn ghost sm" onClick={() => api.exportCampaignReportPdf(id).catch(e => flash(false, e.message))}><Icon name="pdf" size={14} /> In / Tải PDF Quyết toán</button>
+            <button type="button" className="btn ghost sm" onClick={() => { onClose(); nav(`/play?code=${encodeURIComponent(c.code)}`) }}>Quay thử ngay</button>
+          </div>
         </>
       }>
       <Flash msg={msg} />
@@ -568,11 +581,40 @@ function Entries() {
       <div className="card">
         <div className="card-header">
           <h1 className="card-title">Lịch sử lượt chơi & Trao thưởng</h1>
-          <select style={{ maxWidth: 180 }} value={win} onChange={e => setWin(e.target.value)}>
-            <option value="">— Tất cả kết quả —</option>
-            <option value="1">Trúng thưởng</option>
-            <option value="0">Chưa trúng</option>
-          </select>
+          <div className="row" style={{ gap: 8 }}>
+            <select style={{ maxWidth: 180 }} value={win} onChange={e => setWin(e.target.value)}>
+              <option value="">— Tất cả kết quả —</option>
+              <option value="1">Trúng thưởng</option>
+              <option value="0">Chưa trúng</option>
+            </select>
+            <button type="button" className="btn ghost sm" onClick={() => api.exportTableXlsx({
+              title: 'Lịch sử lượt chơi khuyến mãi',
+              sheetName: 'LuotChoi',
+              fileName: 'luot-choi-khuyen-mai.xlsx',
+              columns: [
+                { header: 'Mã tem', key: 'code', width: 20 },
+                { header: 'Chiến dịch', key: 'campaign', width: 28 },
+                { header: 'Khách hàng', key: 'customerName', width: 22 },
+                { header: 'SĐT', key: 'phone', width: 15 },
+                { header: 'Giải thưởng', key: 'prizeName', width: 24 },
+                { header: 'Trao thưởng', key: 'claimText', width: 16 }
+              ],
+              rows
+            }).catch(e => alert(e.message))}><Icon name="excel" size={14} /> Xuất Excel (.xlsx)</button>
+            <button type="button" className="btn ghost sm" onClick={() => api.exportTablePdf({
+              title: 'LỊCH SỬ LƯỢT CHƠI & TRAO THƯỞNG',
+              subtitle: `Tổng ${rows.length} lượt chơi`,
+              fileName: 'luot-choi-khuyen-mai.pdf',
+              columns: [
+                { header: 'Mã tem', key: 'code', width: 16 },
+                { header: 'Chiến dịch', key: 'campaign', width: 22 },
+                { header: 'Khách hàng', key: 'customerName', width: 18 },
+                { header: 'Giải thưởng', key: 'prizeName', width: 20 },
+                { header: 'Trao thưởng', key: 'claimText', width: 14 }
+              ],
+              rows
+            }).catch(e => alert(e.message))}><Icon name="pdf" size={14} /> In / Tải PDF</button>
+          </div>
         </div>
         <div className="table-wrap">
           <table>
@@ -644,11 +686,39 @@ function Vouchers() {
       <div className="card">
         <div className="card-header">
           <h1 className="card-title">Kho mã Voucher & Đổi thưởng</h1>
-          <select style={{ maxWidth: 180 }} value={status} onChange={e => setStatus(e.target.value)}>
-            <option value="">— Tất cả trạng thái —</option>
-            <option value="0">Chưa sử dụng</option>
-            <option value="1">Đã sử dụng</option>
-          </select>
+          <div className="row" style={{ gap: 8 }}>
+            <select style={{ maxWidth: 180 }} value={status} onChange={e => setStatus(e.target.value)}>
+              <option value="">— Tất cả trạng thái —</option>
+              <option value="0">Chưa sử dụng</option>
+              <option value="1">Đã sử dụng</option>
+            </select>
+            <button type="button" className="btn ghost sm" onClick={() => api.exportTableXlsx({
+              title: 'Kho mã Voucher',
+              sheetName: 'KhoVoucher',
+              fileName: 'kho-voucher.xlsx',
+              columns: [
+                { header: 'Mã Voucher', key: 'code', width: 20 },
+                { header: 'Chiến dịch', key: 'campaign', width: 28 },
+                { header: 'Mệnh giá', key: 'discountValue', width: 16 },
+                { header: 'Trạng thái', key: 'statusText', width: 16 },
+                { header: 'Người sử dụng', key: 'redeemedBy', width: 22 }
+              ],
+              rows
+            }).catch(e => alert(e.message))}><Icon name="excel" size={14} /> Xuất Excel (.xlsx)</button>
+            <button type="button" className="btn ghost sm" onClick={() => api.exportTablePdf({
+              title: 'KHO MÃ VOUCHER & ĐỔI THƯỞNG',
+              subtitle: `Tổng ${rows.length} mã voucher`,
+              fileName: 'kho-voucher.pdf',
+              columns: [
+                { header: 'Mã Voucher', key: 'code', width: 18 },
+                { header: 'Chiến dịch', key: 'campaign', width: 24 },
+                { header: 'Mệnh giá', key: 'discountValue', width: 14, align: 'right' },
+                { header: 'Trạng thái', key: 'statusText', width: 14 },
+                { header: 'Người sử dụng', key: 'redeemedBy', width: 18 }
+              ],
+              rows
+            }).catch(e => alert(e.message))}><Icon name="pdf" size={14} /> In / Tải PDF</button>
+          </div>
         </div>
         <div className="table-wrap">
           <table>

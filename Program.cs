@@ -2,8 +2,10 @@ using Microsoft.EntityFrameworkCore;
 using MiniPromo.Data;
 using MiniPromo.Models;
 using MiniPromo.Services;
+using QuestPDF.Infrastructure;
 using Serilog;
 
+QuestPDF.Settings.License = LicenseType.Community;
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 FleetObs.ConfigureLogger("minipromo");
 
@@ -20,6 +22,7 @@ builder.Services.AddDbContext<AppDbContext>(o =>
 });
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IPromoService, PromoService>();
+builder.Services.AddScoped<IPromoExportService, PromoExportService>();
 builder.Services.AddFleetObs();
 builder.Services.AddControllersWithViews();
 

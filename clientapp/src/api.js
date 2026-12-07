@@ -14,6 +14,32 @@ async function req(path, opts = {}) {
   return { data, cache: res.headers.get('X-Cache') }
 }
 
+export async function downloadBlob(path, fallbackName, opts = {}) {
+  const url = path.startsWith('/api/') ? path : base + path
+  const res = await fetch(url, {
+    credentials: 'same-origin',
+    method: opts.method || 'GET',
+    headers: opts.body ? { 'Content-Type': 'application/json', ...(opts.headers || {}) } : opts.headers,
+    body: opts.body ? JSON.stringify(opts.body) : undefined
+  })
+  if (!res.ok) {
+    const txt = await res.text().catch(() => '')
+    throw new Error(txt || `Lỗi xuất tệp (${res.status})`)
+  }
+  const blob = await res.blob()
+  const cd = res.headers.get('Content-Disposition') || ''
+  const m = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(cd)
+  const fileName = m ? decodeURIComponent(m[1] || m[2]) : fallbackName
+  const objUrl = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = objUrl
+  a.download = fileName
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  setTimeout(() => URL.revokeObjectURL(objUrl), 1500)
+}
+
 export const api = {
   dashboard: () => req('/dashboard'),
   campaigns: () => req('/campaigns'),
@@ -26,7 +52,12 @@ export const api = {
   play: (b) => req('/play', { method: 'POST', body: b }),
   vouchers: (campaignId, status) => req(`/vouchers?${campaignId ? `campaignId=${campaignId}&` : ''}${status != null ? `status=${status}` : ''}`),
   generateVouchers: (campaignId, b) => req(`/campaigns/${campaignId}/vouchers/generate`, { method: 'POST', body: b }),
-  redeemVoucher: (b) => req('/vouchers/redeem', { method: 'POST', body: b })
+  redeemVoucher: (b) => req('/vouchers/redeem', { method: 'POST', body: b }),
+  exportPromoXlsx: () => downloadBlob('/export/promo.xlsx', 'khuyen-mai-voucher.xlsx'),
+  exportPromoPdf: () => downloadBlob('/export/promo.pdf', 'bao-cao-khuyen-mai.pdf'),
+  exportCampaignReportPdf: (id) => downloadBlob(`/export/campaigns/${id}/report.pdf`, `quyet-toan-chien-dich-${id}.pdf`),
+  exportTableXlsx: (payload) => downloadBlob('/export/table.xlsx', payload?.fileName || 'du-lieu-promo.xlsx', { method: 'POST', body: payload }),
+  exportTablePdf: (payload) => downloadBlob('/export/table.pdf', payload?.fileName || 'bao-cao-promo.pdf', { method: 'POST', body: payload })
 }
 
 export const fmtMoney = (n) => (n ?? 0).toLocaleString('vi-VN') + 'đ'
