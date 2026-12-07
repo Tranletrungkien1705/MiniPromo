@@ -44,6 +44,7 @@ app.Use(async (ctx, next) =>
     await next();
 });
 
+app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapGet("/healthz", () => "ok");
 app.MapGet("/api/summary", async (IPromoService svc) =>
@@ -101,6 +102,7 @@ app.MapPost("/api/import/campaigns", async (List<ImportCampaignDto> rows, AppDbC
 });
 
 app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}");
+app.MapFallbackToFile("index.html");
 app.Run();
 
 record PlayDto(string? CampaignCode, string? Code, string? Name, string? Phone);
