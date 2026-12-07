@@ -148,4 +148,28 @@ public class PromoServiceTests
             Assert.False(r2.ok);
         }
     }
+
+    [Fact]
+    public async Task Seeder_Backfill_IsIdempotent_And_PopulatesRichData()
+    {
+        var (db, _, conn) = NewSvc(); using (conn)
+        {
+            await Seeder.SeedAsync(db);
+            var camps1 = await db.Campaigns.CountAsync();
+            var prizes1 = await db.Prizes.CountAsync();
+            var entries1 = await db.Entries.CountAsync();
+            var vouchers1 = await db.Vouchers.CountAsync();
+
+            Assert.True(camps1 >= 9);
+            Assert.True(prizes1 >= 24);
+            Assert.True(entries1 >= 18);
+            Assert.True(vouchers1 >= 24);
+
+            await Seeder.SeedAsync(db);
+            Assert.Equal(camps1, await db.Campaigns.CountAsync());
+            Assert.Equal(prizes1, await db.Prizes.CountAsync());
+            Assert.Equal(entries1, await db.Entries.CountAsync());
+            Assert.Equal(vouchers1, await db.Vouchers.CountAsync());
+        }
+    }
 }
