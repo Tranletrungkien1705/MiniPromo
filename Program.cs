@@ -4,6 +4,8 @@ using MiniPromo.Data;
 using MiniPromo.Models;
 using MiniPromo.Services;
 using Serilog;
+using VinaCore.Core;
+using VinaCore.Core.Copilot;
 
 LowMemPdfWriter.EnsureFontResolver();
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
@@ -13,18 +15,22 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Host.UseSerilog();
 builder.WebHost.UseUrls($"http://0.0.0.0:{Environment.GetEnvironmentVariable("PORT") ?? "8080"}");
 
-var conn = Environment.GetEnvironmentVariable("CONNECTION_STRING")
-    ?? builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=minipromo.db";
-var usePostgres = DbUtil.IsPostgres(conn);
-builder.Services.AddDbContext<AppDbContext>(o =>
+static string ResolveConn(IConfiguration cfg) =>
+    Environment.GetEnvironmentVariable("CONNECTION_STRING")
+    ?? cfg.GetConnectionString("DefaultConnection") ?? "Data Source=minipromo.db";
+
+builder.Services.AddDbContext<AppDbContext>((sp, o) =>
 {
-    if (usePostgres) o.UseNpgsql(DbUtil.ToNpgsql(conn));
+    var conn = ResolveConn(sp.GetRequiredService<IConfiguration>());
+    if (DbUtil.IsPostgres(conn)) o.UseNpgsql(DbUtil.ToNpgsql(conn));
     else o.UseSqlite(conn);
 });
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IPromoService, PromoService>();
 builder.Services.AddScoped<IPromoExportService, PromoExportService>();
 builder.Services.AddSingleton<StartupSeedState>();
+builder.Services.AddAuthentication();
+builder.Services.AddAuthorization();
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
     o.ForwardedHeaders = ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
@@ -33,8 +39,68 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 });
 builder.Services.AddFleetObs();
 builder.Services.AddControllers();
+builder.Services.AddVinaCorePlatform(opts =>
+{
+    opts.ConnectionString = ResolveConn(builder.Configuration);
+    opts.SystemCode = "MiniPromo";
+    opts.Persona = new VinaCopilotPersona(
+        BotName: "PromoCopilot",
+        SystemCode: "MiniPromo",
+        RoleTitle: "Trade Marketing · Brand Mgr · Admin",
+        WelcomeMessage: "Xin chào! Tôi là PromoCopilot — hỗ trợ đánh giá xếp chồng giỏ hàng NĐ 81, theo dõi tiêu thụ ngân sách (Budget Burn), hồ sơ Sở Công Thương và tạo chiến dịch nháp (qua Thẻ Xác Nhận).",
+        SuggestedPrompts:
+        [
+            "Đánh giá xếp chồng giỏ hàng 2.000.000đ hạng VIP theo NĐ 81",
+            "Kiểm tra tiến độ tiêu thụ ngân sách các chiến dịch hiện tại",
+            "Danh sách hồ sơ Sở Công Thương NĐ 81/2018",
+            "Tạo chiến dịch mới Flash Sale Cuối Tuần ngân sách 50 triệu trên TikTok Shop"
+        ],
+        SystemInstruction: "Luôn tuân thủ trần giảm giá 50% NĐ 81/2018, kiểm tra BudgetCap và dùng Thẻ Xác Nhận trước khi tạo chiến dịch vào DB.");
+    opts.ResolveActor = http =>
+    {
+        if (http.User.Identity?.IsAuthenticated == true)
+        {
+            var act = VinaCopilotEndpoints.DefaultResolveActor(http, null);
+            var tc = http.RequestServices.GetService<ITenantContext>();
+            return string.IsNullOrWhiteSpace(act.TenantId) && tc != null
+                ? act with { TenantId = tc.OrgId.ToString() }
+                : act;
+        }
+
+        var authHeader = http.Request.Headers.Authorization.ToString();
+        var apiKey = authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            ? authHeader["Bearer ".Length..].Trim()
+            : http.Request.Headers["X-Api-Key"].FirstOrDefault();
+
+        if (!string.IsNullOrWhiteSpace(apiKey))
+        {
+            using var scope = http.RequestServices.CreateScope();
+            var ldb = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var org = ldb.Orgs.IgnoreQueryFilters().FirstOrDefault(o => o.ApiKey == apiKey && o.IsActive);
+            if (org != null)
+            {
+                return new CopilotActorContext(
+                    UserId: $"org-{org.Code.ToLowerInvariant()}",
+                    Email: $"marketing@{org.Code.ToLowerInvariant()}.vn",
+                    FullName: org.Name,
+                    Roles: ["Trade Marketing", "Brand Mgr", "Admin"],
+                    TenantId: org.Id.ToString(),
+                    IpAddress: http.Connection.RemoteIpAddress?.ToString());
+            }
+        }
+
+        return VinaCopilotEndpoints.DefaultResolveActor(http, null);
+    };
+});
+builder.Services.AddSingleton<IVinaCopilotTool, EvaluateCartPromosTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, CheckBudgetBurnStatusTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, ListDecree81FilingsTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, CreatePromoCampaignDraftTool>();
 
 var app = builder.Build();
+var activeConn = ResolveConn(app.Configuration);
+var usePostgres = DbUtil.IsPostgres(activeConn);
+app.Services.GetRequiredService<VinaCoreOptions>().ConnectionString = activeConn;
 app.UseForwardedHeaders();
 
 var seedState = app.Services.GetRequiredService<StartupSeedState>();
@@ -73,6 +139,8 @@ else
 
 app.UseFleetObs();
 FleetObs.ReportLicense(Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com", "minipromo");
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.Use(async (ctx, next) =>
 {
@@ -154,6 +222,7 @@ app.MapPost("/api/import/campaigns", async (List<ImportCampaignDto> rows, AppDbC
 });
 
 app.MapControllers();
+app.UseVinaCorePlatform();
 app.MapFallbackToFile("index.html");
 app.Run();
 
@@ -177,3 +246,5 @@ sealed class StartupSeedState
         await _tcs.Task.WaitAsync(cts.Token);
     }
 }
+
+public partial class Program { }

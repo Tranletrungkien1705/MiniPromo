@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { Routes, Route, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from './api'
 import { Icon } from './components/Ui'
+import { submitVinaConsent, VinaConsentCheckbox, VinaCopilotDrawer } from './vinacore-ui'
 import { Dashboard, Campaigns } from './pages/DashboardCampaigns'
 import { Entries, Play } from './pages/EntriesPlay'
 import { Vouchers, CartSimulator } from './pages/VouchersSimulator'
@@ -51,7 +52,7 @@ const MODULES = [
 
 const ALL_SUBS = MODULES.flatMap(m => m.subs)
 
-function Layout({ orgState, reloadOrgs }) {
+function Layout({ orgState, reloadOrgs, onOpenPrivacy }) {
   const loc = useLocation()
   const nav = useNavigate()
   const [collapsed, setCollapsed] = useState(false)
@@ -146,6 +147,9 @@ function Layout({ orgState, reloadOrgs }) {
           <button type="button" className="vc-top-btn" onClick={() => api.exportPromoPdf().catch(e => alert(e.message))}>
             <Icon name="pdf" size={13} /> <span>In / Tải PDF</span>
           </button>
+          <button type="button" className="vc-top-btn" onClick={onOpenPrivacy}>
+            <span>NĐ 13/2023</span>
+          </button>
           <button type="button" className="vc-top-btn" onClick={() => { setCmdOpen(true); setCmdQ('') }}>
             <Icon name="search" size={13} /> <span className="vc-kbd">Ctrl+K</span>
           </button>
@@ -232,30 +236,129 @@ function Layout({ orgState, reloadOrgs }) {
   )
 }
 
-export default function App() {
-  const [orgState, setOrgState] = useState({ currentOrgId: '', items: [] })
-  const reloadOrgs = () => api.orgs().then(r => setOrgState(r.data)).catch(() => {})
-  useEffect(() => { reloadOrgs() }, [])
+function PrivacyConsentModal({ onClose, onSaved }) {
+  const [fullName, setFullName] = useState('')
+  const [email, setEmail] = useState('')
+  const [tier1, setTier1] = useState(false)
+  const [tier2, setTier2] = useState(false)
+  const [attempted, setAttempted] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    setAttempted(true)
+    if (!tier1) return
+    setBusy(true)
+    setErr('')
+    try {
+      await submitVinaConsent('', {
+        email: email.trim(),
+        fullName: fullName.trim(),
+        role: 'Trade Marketing',
+        systemCode: 'MiniPromo',
+        consentProfileAndLogin: tier1,
+        consentPreferencesAndAiHistory: tier2
+      })
+      onSaved?.('Đã lưu đồng thuận dữ liệu cá nhân NĐ 13/2023.')
+      onClose()
+    } catch (ex) {
+      setErr(ex.message || 'Không thể lưu đồng thuận.')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
-    <Routes>
-      <Route path="/" element={<Layout orgState={orgState} reloadOrgs={reloadOrgs} />}>
-        <Route index element={<Dashboard />} />
-        <Route path="campaigns" element={<Campaigns />} />
-        <Route path="entries" element={<Entries />} />
-        <Route path="vouchers" element={<Vouchers />} />
-        <Route path="rules" element={<RulesAndStackingPage />} />
-        <Route path="flash-sales" element={<FlashSalesBundlesPage />} />
-        <Route path="anti-fraud" element={<AntiFraud />} />
-        <Route path="legal-claims" element={<Decree81AndClaimsPage />} />
-        <Route path="simulator" element={<CartSimulator />} />
-        <Route path="reports" element={<PromoBi />} />
-        <Route path="masters/orgs" element={<Orgs onSwitched={reloadOrgs} />} />
-        <Route path="play" element={<Play />} />
-        <Route path="play/:code" element={<Play />} />
-        <Route path="Play" element={<Play />} />
-        <Route path="Play/:code" element={<Play />} />
-      </Route>
-    </Routes>
+    <div className="modal-bg" onClick={onClose}>
+      <div className="modal" style={{ width: 'min(540px, 96vw)' }} onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <h3 style={{ margin: 0 }}>Đồng thuận Dữ liệu Cá nhân (NĐ 13/2023/NĐ-CP)</h3>
+          <button type="button" className="btn ghost sm" onClick={onClose}>Đóng</button>
+        </div>
+        {err && <div className="badge danger" style={{ marginBottom: 10 }}>{err}</div>}
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="form-grid">
+            <div>
+              <label>Họ và tên *</label>
+              <input className="input" required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Nguyễn Trade Marketing" />
+            </div>
+            <div>
+              <label>Email *</label>
+              <input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="marketing@minipromo.vn" />
+            </div>
+          </div>
+          <VinaConsentCheckbox
+            consentProfileAndLogin={tier1}
+            consentPreferencesAndAiHistory={tier2}
+            onChangeTier1={setTier1}
+            onChangeTier2={setTier2}
+            showError={attempted}
+            disabled={busy}
+          />
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" className="btn ghost sm" onClick={onClose}>Đóng</button>
+            <button type="submit" className="btn sm" disabled={busy || !tier1}>
+              {busy ? 'Đang lưu...' : 'Xác nhận Đồng thuận'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+export default function App() {
+  const [orgState, setOrgState] = useState({ currentOrgId: '', items: [] })
+  const [privacyOpen, setPrivacyOpen] = useState(false)
+  const [consentMsg, setConsentMsg] = useState('')
+  const reloadOrgs = () => api.orgs().then(r => setOrgState(r.data)).catch(() => {})
+  useEffect(() => { reloadOrgs() }, [])
+  useEffect(() => {
+    if (!consentMsg) return
+    const t = setTimeout(() => setConsentMsg(''), 4000)
+    return () => clearTimeout(t)
+  }, [consentMsg])
+
+  return (
+    <>
+      <Routes>
+        <Route path="/" element={<Layout orgState={orgState} reloadOrgs={reloadOrgs} onOpenPrivacy={() => setPrivacyOpen(true)} />}>
+          <Route index element={<Dashboard />} />
+          <Route path="campaigns" element={<Campaigns />} />
+          <Route path="entries" element={<Entries />} />
+          <Route path="vouchers" element={<Vouchers />} />
+          <Route path="rules" element={<RulesAndStackingPage />} />
+          <Route path="flash-sales" element={<FlashSalesBundlesPage />} />
+          <Route path="anti-fraud" element={<AntiFraud />} />
+          <Route path="legal-claims" element={<Decree81AndClaimsPage />} />
+          <Route path="simulator" element={<CartSimulator />} />
+          <Route path="reports" element={<PromoBi />} />
+          <Route path="masters/orgs" element={<Orgs onSwitched={reloadOrgs} />} />
+          <Route path="play" element={<Play />} />
+          <Route path="play/:code" element={<Play />} />
+          <Route path="Play" element={<Play />} />
+          <Route path="Play/:code" element={<Play />} />
+        </Route>
+      </Routes>
+      {consentMsg && (
+        <div style={{ position: 'fixed', top: 68, right: 16, zIndex: 1300, background: '#059669', color: '#fff', padding: '10px 14px', borderRadius: 10, fontWeight: 600 }}>
+          {consentMsg}
+        </div>
+      )}
+      {privacyOpen && <PrivacyConsentModal onClose={() => setPrivacyOpen(false)} onSaved={setConsentMsg} />}
+      <VinaCopilotDrawer
+        botName="PromoCopilot"
+        roleLabel="Trade Marketing · Brand Mgr · Admin"
+        authToken="demo-promo"
+        suggestedPrompts={[
+          'Đánh giá xếp chồng giỏ hàng 2.000.000đ hạng VIP theo NĐ 81',
+          'Kiểm tra tiến độ tiêu thụ ngân sách các chiến dịch hiện tại',
+          'Danh sách hồ sơ Sở Công Thương NĐ 81/2018',
+          'Tạo chiến dịch mới Flash Sale Cuối Tuần ngân sách 50 triệu trên TikTok Shop'
+        ]}
+        welcomeMessage="Xin chào! Tôi là PromoCopilot — tính xếp chồng giỏ hàng NĐ 81, theo dõi ngân sách chiến dịch, hồ sơ Sở Công Thương và tạo chiến dịch nháp (qua Thẻ Xác Nhận)."
+      />
+    </>
   )
 }
