@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, fmtMoney, fmtDate, fmtDateTime, CAMP_STATUSES, CHANNELS } from '../api'
 import { Icon, Badge, Flash, Field, Pager, Modal, Drawer, QrImg } from '../components/Ui'
+import { VinaWorkflowMap } from '../vinacore-ui'
 import { EntryDetailDrawer } from './EntriesPlay'
 
 export function Dashboard() {
@@ -9,6 +10,19 @@ export function Dashboard() {
   const [d, setD] = useState(null)
   const [camps, setCamps] = useState([])
   const [entries, setEntries] = useState([])
+  const [pipeStats, setPipeStats] = useState({
+    orgsCount: 0,
+    rulesCount: 0,
+    bundlesCount: 0,
+    filingsCount: 0,
+    vouchersCount: 0,
+    flashItemsCount: 0,
+    activeLocksCount: 0,
+    fraudRulesCount: 0,
+    ledgersCount: 0,
+    burnRatePct: 0,
+    roiMultiplier: 0
+  })
   const [openCampId, setOpenCampId] = useState(null)
   const [openEntry, setOpenEntry] = useState(null)
 
@@ -17,6 +31,38 @@ export function Dashboard() {
     setD(rd.data)
     setCamps(rc.data.items || rc.data || [])
     setEntries(re.data.items || re.data || [])
+
+    const [orgsRes, rulesRes, bundlesRes, filingsRes, vouchersRes, fsRes, fraudRes, ledgersRes, biRes] = await Promise.allSettled([
+      api.orgs({ page: 1, pageSize: 1 }),
+      api.rules({ page: 1, pageSize: 1 }),
+      api.bundles({ page: 1, pageSize: 1 }),
+      api.tradeFilings({ page: 1, pageSize: 1 }),
+      api.vouchers({ page: 1, pageSize: 1 }),
+      api.flashSales(),
+      api.antiFraudRules({ page: 1, pageSize: 1 }),
+      api.budgetLedgers({ page: 1, pageSize: 1 }),
+      api.promoBi()
+    ])
+    const val = (r) => (r.status === 'fulfilled' ? r.value?.data : null)
+    const fsData = val(fsRes)
+    const biData = val(biRes)
+    const flashSlots = fsData?.slots || []
+    const flashItemsCount = flashSlots.reduce((acc, s) => acc + (s.items?.length || 0), 0)
+    const activeLocksCount = (fsData?.reservations || []).filter(x => x.status === 'Reserved' || x.status === 'Locked').length
+
+    setPipeStats({
+      orgsCount: val(orgsRes)?.totalCount ?? (val(orgsRes)?.items?.length || 1),
+      rulesCount: val(rulesRes)?.totalCount ?? 0,
+      bundlesCount: val(bundlesRes)?.totalCount ?? 0,
+      filingsCount: val(filingsRes)?.totalCount ?? 0,
+      vouchersCount: val(vouchersRes)?.totalCount ?? 0,
+      flashItemsCount,
+      activeLocksCount,
+      fraudRulesCount: val(fraudRes)?.totalCount ?? 0,
+      ledgersCount: val(ledgersRes)?.totalCount ?? 0,
+      burnRatePct: biData?.summary?.burnRatePct ?? 0,
+      roiMultiplier: biData?.summary?.netRoiMultiplier ?? 0
+    })
   }
   useEffect(() => { load() }, [])
 
@@ -28,8 +74,106 @@ export function Dashboard() {
   const loseCount = entries.filter(e => !e.win).length
   const maxBreak = Math.max(1, pendingClaims, claimedCount, loseCount)
 
+  const workflowSteps = [
+    {
+      id: 'b1',
+      stepNo: 1,
+      phase: 'input',
+      title: 'Khai báo Tổ chức, Kênh & Ngân sách',
+      subtitle: `${pipeStats.orgsCount} tổ chức/tenant · ${d.campaigns} chiến dịch & trần BudgetCap`,
+      role: 'Marketing',
+      count: pipeStats.orgsCount,
+      countLabel: 'tổ chức',
+      status: 'ok',
+      to: '/masters/orgs'
+    },
+    {
+      id: 'b2',
+      stepNo: 2,
+      phase: 'input',
+      title: 'Thiết lập Quy tắc, Combo & Stacking',
+      subtitle: `${pipeStats.rulesCount} quy tắc Rule Engine · ${pipeStats.bundlesCount} gói Combo`,
+      role: 'Marketing',
+      count: pipeStats.rulesCount + pipeStats.bundlesCount,
+      countLabel: 'rule/combo',
+      status: 'ok',
+      to: '/rules'
+    },
+    {
+      id: 'b3',
+      stepNo: 3,
+      phase: 'approve',
+      title: 'Kiểm tra MarginGuard & Duyệt NĐ81',
+      subtitle: `${pipeStats.filingsCount} hồ sơ Sở Công Thương · ${d.pendingApproval ?? 0} CD chờ duyệt`,
+      role: 'Tài chính',
+      count: pipeStats.filingsCount + (d.pendingApproval ?? 0),
+      pendingCount: d.pendingApproval ?? 0,
+      countLabel: (d.pendingApproval ?? 0) > 0 ? 'chờ duyệt' : 'hồ sơ NĐ81',
+      status: (d.pendingApproval ?? 0) > 0 ? 'warn' : 'ok',
+      to: '/legal-claims'
+    },
+    {
+      id: 'b4',
+      stepNo: 4,
+      phase: 'process',
+      title: 'Phát hành Voucher / Flash Sale / Tem quay',
+      subtitle: `${pipeStats.vouchersCount} mã Voucher · ${pipeStats.flashItemsCount} slot Flash Sale`,
+      role: 'Vận hành',
+      count: pipeStats.vouchersCount + pipeStats.flashItemsCount,
+      countLabel: 'mã & slot',
+      status: 'ok',
+      to: '/vouchers'
+    },
+    {
+      id: 'b5',
+      stepNo: 5,
+      phase: 'process',
+      title: 'Kiểm định Anti-Fraud & Giữ chỗ Tồn kho',
+      subtitle: `${pipeStats.fraudRulesCount} quy tắc chặn · Đã chặn ${d.blockedFraudCount ?? 0} lượt gian lận`,
+      role: 'Hệ thống',
+      count: pipeStats.fraudRulesCount + pipeStats.activeLocksCount,
+      pendingCount: d.blockedFraudCount ?? 0,
+      countLabel: 'quy tắc/lock',
+      status: (d.blockedFraudCount ?? 0) > 0 ? 'danger' : 'ok',
+      to: '/anti-fraud'
+    },
+    {
+      id: 'b6',
+      stepNo: 6,
+      phase: 'finance',
+      title: 'Theo dõi Burn-Rate & Chốt Chi phí KM',
+      subtitle: `Burn-rate ${pipeStats.burnRatePct}% · ${pipeStats.ledgersCount} bút toán sổ cái ngân sách`,
+      role: 'Kế toán',
+      count: pipeStats.ledgersCount,
+      countLabel: 'bút toán',
+      status: pipeStats.burnRatePct >= 80 ? 'warn' : 'ok',
+      to: '/campaigns'
+    },
+    {
+      id: 'b7',
+      stepNo: 7,
+      phase: 'done',
+      title: 'Phễu Voucher & ROI Chiến dịch',
+      subtitle: `ROI ${pipeStats.roiMultiplier}x · ${d.totalPlays} lượt quay · ${d.totalWins} trúng thưởng`,
+      role: 'Quản lý',
+      count: d.totalPlays,
+      countLabel: 'lượt · ROI',
+      status: 'ok',
+      to: '/reports'
+    }
+  ]
+
+  const activeWfId = (d.pendingApproval ?? 0) > 0 ? 'b3' : (d.blockedFraudCount ?? 0) > 0 ? 'b5' : 'b4'
+
   return (
     <>
+      <VinaWorkflowMap
+        title="Luồng Khuyến mãi Đa kênh & Flash Sale (7 Bước Đầu – Cuối)"
+        subtitle="Theo dõi thời gian thực từ Khai báo Kênh & Ngân sách → Stacking NĐ81 → Phát hành → Anti-Fraud → Quyết toán ROI. Chọn vai trò để lọc hoặc nhấp trực tiếp để mở màn hình."
+        steps={workflowSteps}
+        activeStepId={activeWfId}
+        onSelectStep={(step) => step?.to && nav(step.to)}
+      />
       <div className="kpi-grid">
         <div className="kpi">
           <div className="kpi-top"><span className="kpi-label">Tổng chiến dịch</span><div className="kpi-icon"><Icon name="flag" size={17} /></div></div>

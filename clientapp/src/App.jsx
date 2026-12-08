@@ -13,39 +13,39 @@ import Decree81AndClaimsPage from './pages/Decree81AndClaimsPage'
 
 const MODULES = [
   {
-    key: 'overview', label: 'Tổng quan & BI', icon: 'dash', path: '/',
+    key: 'setup', label: 'Đầu vào & Thiết lập', icon: 'flag', path: '/campaigns',
+    match: (p) => p.startsWith('/masters/orgs') || p.startsWith('/campaigns') || p.startsWith('/rules') || p.startsWith('/flash-sales'),
+    subs: [
+      { to: '/masters/orgs', label: 'Tổ chức, Kênh & Multi-Tenant', icon: 'org', group: 'Tầng 1 · Đầu vào & Thiết lập (B1–B2)' },
+      { to: '/campaigns', label: 'Chiến dịch & Trần Ngân sách', icon: 'flag', group: 'Tầng 1 · Đầu vào & Thiết lập (B1–B2)' },
+      { to: '/rules', label: 'Quy tắc & Ma trận Stacking', icon: 'list', group: 'Tầng 1 · Đầu vào & Thiết lập (B1–B2)' },
+      { to: '/flash-sales', label: 'Flash Sale, Combo & Serial', icon: 'spark', group: 'Tầng 1 · Đầu vào & Thiết lập (B1–B2)' }
+    ]
+  },
+  {
+    key: 'issue', label: 'Duyệt NĐ81 & Phát hành', icon: 'ticket', path: '/vouchers',
+    match: (p) => p.startsWith('/legal-claims') || p.startsWith('/vouchers') || p.toLowerCase().startsWith('/play'),
+    subs: [
+      { to: '/legal-claims', label: 'MarginGuard & Sở Công Thương NĐ81', icon: 'award', group: 'Tầng 2 · Duyệt NĐ81 & Phát hành (B3–B4)' },
+      { to: '/vouchers', label: 'Kho & Lô phát hành Voucher', icon: 'ticket', group: 'Tầng 2 · Duyệt NĐ81 & Phát hành (B3–B4)' },
+      { to: '/play', label: 'Cổng quay thưởng Tem QR', icon: 'spark', group: 'Tầng 2 · Duyệt NĐ81 & Phát hành (B3–B4)' }
+    ]
+  },
+  {
+    key: 'control', label: 'Anti-Fraud & Kiểm soát', icon: 'shield', path: '/anti-fraud',
+    match: (p) => p.startsWith('/anti-fraud') || p.startsWith('/entries') || p.startsWith('/simulator'),
+    subs: [
+      { to: '/anti-fraud', label: 'Anti-Fraud & Giữ chỗ Tồn kho', icon: 'shield', group: 'Tầng 3 · Anti-Fraud & Kiểm soát (B5–B6)' },
+      { to: '/entries', label: 'Lịch sử lượt chơi & Trao thưởng', icon: 'list', group: 'Tầng 3 · Anti-Fraud & Kiểm soát (B5–B6)' },
+      { to: '/simulator', label: 'Giả lập Xếp chồng NĐ81', icon: 'cart', group: 'Tầng 3 · Anti-Fraud & Kiểm soát (B5–B6)' }
+    ]
+  },
+  {
+    key: 'overview', label: 'Quản trị & Báo cáo ROI', icon: 'dash', path: '/',
     match: (p) => p === '/' || p.startsWith('/reports'),
     subs: [
-      { to: '/', label: 'Bảng điều khiển', icon: 'dash', end: true, group: 'Điều hành & BI' },
-      { to: '/reports', label: 'Báo cáo ROI & BI', icon: 'bar', group: 'Điều hành & BI' }
-    ]
-  },
-  {
-    key: 'campaigns', label: 'Chiến dịch & Quay thưởng', icon: 'flag', path: '/campaigns',
-    match: (p) => p.startsWith('/campaigns') || p.startsWith('/entries') || p.toLowerCase().startsWith('/play'),
-    subs: [
-      { to: '/campaigns', label: 'Chiến dịch & Phê duyệt', icon: 'flag', group: 'Chiến dịch & Giải thưởng' },
-      { to: '/entries', label: 'Lịch sử lượt chơi', icon: 'list', group: 'Chiến dịch & Giải thưởng' },
-      { to: '/play', label: 'Cổng quay thưởng', icon: 'spark', group: 'Chiến dịch & Giải thưởng' }
-    ]
-  },
-  {
-    key: 'vouchers', label: 'Voucher, Rules & Flash Sale', icon: 'ticket', path: '/vouchers',
-    match: (p) => p.startsWith('/vouchers') || p.startsWith('/simulator') || p.startsWith('/rules') || p.startsWith('/flash-sales'),
-    subs: [
-      { to: '/vouchers', label: 'Kho & Lô Voucher', icon: 'ticket', group: 'Voucher & Rule Engine' },
-      { to: '/rules', label: 'Quy tắc & Ma trận Xếp chồng', icon: 'list', group: 'Voucher & Rule Engine' },
-      { to: '/flash-sales', label: 'Flash Sale, Combo & Serial', icon: 'spark', group: 'Voucher & Rule Engine' },
-      { to: '/simulator', label: 'Giả lập Xếp chồng NĐ81', icon: 'cart', group: 'Voucher & Rule Engine' }
-    ]
-  },
-  {
-    key: 'control', label: 'Kiểm soát, Pháp lý & Org', icon: 'shield', path: '/anti-fraud',
-    match: (p) => p.startsWith('/anti-fraud') || p.startsWith('/legal-claims') || p.startsWith('/masters'),
-    subs: [
-      { to: '/anti-fraud', label: 'Chống gian lận (Anti-Fraud)', icon: 'shield', group: 'Bảo vệ & Pháp lý NĐ81' },
-      { to: '/legal-claims', label: 'Sở Công Thương & Thuế 10%', icon: 'award', group: 'Bảo vệ & Pháp lý NĐ81' },
-      { to: '/masters/orgs', label: 'Tổ chức / Multi-Tenant', icon: 'org', group: 'Bảo vệ & Pháp lý NĐ81' }
+      { to: '/', label: 'Bảng điều khiển (Pipeline 7 bước)', icon: 'dash', end: true, group: 'Tầng 4 · Quản trị & Báo cáo ROI (B7)' },
+      { to: '/reports', label: 'Phễu Voucher, Sổ cái & ROI BI', icon: 'bar', group: 'Tầng 4 · Quản trị & Báo cáo ROI (B7)' }
     ]
   }
 ]
@@ -350,6 +350,7 @@ export default function App() {
       <VinaCopilotDrawer
         botName="PromoCopilot"
         roleLabel="Trade Marketing · Brand Mgr · Admin"
+        providerLabel="Gemini 3.5 Flash AI"
         authToken="demo-promo"
         suggestedPrompts={[
           'Đánh giá xếp chồng giỏ hàng 2.000.000đ hạng VIP theo NĐ 81',
