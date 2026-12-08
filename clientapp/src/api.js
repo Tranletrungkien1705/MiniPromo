@@ -5,12 +5,12 @@ async function req(path, opts = {}) {
     headers: { 'Content-Type': 'application/json' },
     credentials: 'same-origin',
     ...opts,
-    body: opts.body ? JSON.stringify(opts.body) : undefined
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
   })
   const text = await res.text()
   let data = null
   try { data = text ? JSON.parse(text) : null } catch { data = { error: text } }
-  if (!res.ok) throw new Error(data?.error || `Lỗi ${res.status}`)
+  if (!res.ok) throw new Error(data?.error || data?.msg || `Lỗi HTTP ${res.status}`)
   return { data, cache: res.headers.get('X-Cache') }
 }
 
@@ -19,12 +19,16 @@ export async function downloadBlob(path, fallbackName, opts = {}) {
   const res = await fetch(url, {
     credentials: 'same-origin',
     method: opts.method || 'GET',
-    headers: opts.body ? { 'Content-Type': 'application/json', ...(opts.headers || {}) } : opts.headers,
-    body: opts.body ? JSON.stringify(opts.body) : undefined
+    headers: opts.body !== undefined ? { 'Content-Type': 'application/json', ...(opts.headers || {}) } : opts.headers,
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
   })
   if (!res.ok) {
-    const txt = await res.text().catch(() => '')
-    throw new Error(txt || `Lỗi xuất tệp (${res.status})`)
+    let msg = `Lỗi xuất tệp HTTP ${res.status}`
+    try {
+      const d = await res.json()
+      msg = d?.error || d?.message || msg
+    } catch { /* ignore */ }
+    throw new Error(msg)
   }
   const blob = await res.blob()
   const cd = res.headers.get('Content-Disposition') || ''
@@ -36,31 +40,100 @@ export async function downloadBlob(path, fallbackName, opts = {}) {
   a.download = fileName
   document.body.appendChild(a)
   a.click()
-  document.body.removeChild(a)
+  a.remove()
   setTimeout(() => URL.revokeObjectURL(objUrl), 1500)
+}
+
+const qs = (obj) => {
+  const sp = new URLSearchParams()
+  Object.entries(obj || {}).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '') sp.set(k, String(v))
+  })
+  const s = sp.toString()
+  return s ? `?${s}` : ''
 }
 
 export const api = {
   dashboard: () => req('/dashboard'),
-  campaigns: () => req('/campaigns'),
+
+  // Campaigns & Approval
+  campaigns: (p) => req(`/campaigns${qs(p)}`),
   campaign: (id) => req(`/campaigns/${id}`),
+  campaignByCode: (code) => req(`/campaigns/by-code/${encodeURIComponent(code)}`),
   createCampaign: (b) => req('/campaigns', { method: 'POST', body: b }),
+  updateCampaign: (id, b) => req(`/campaigns/${id}`, { method: 'PUT', body: b }),
+  deleteCampaign: (id) => req(`/campaigns/${id}`, { method: 'DELETE' }),
   setStatus: (id, status) => req(`/campaigns/${id}/status`, { method: 'POST', body: { status } }),
+  submitApproval: (id, b) => req(`/campaigns/${id}/submit-approval`, { method: 'POST', body: b || {} }),
+  approveCampaign: (id, b) => req(`/campaigns/${id}/approve`, { method: 'POST', body: b || {} }),
+  rejectCampaign: (id, b) => req(`/campaigns/${id}/reject`, { method: 'POST', body: b || {} }),
+  pauseCampaign: (id, b) => req(`/campaigns/${id}/pause`, { method: 'POST', body: b || {} }),
+  endCampaign: (id) => req(`/campaigns/${id}/end`, { method: 'POST' }),
+
+  // Prizes
   addPrize: (id, b) => req(`/campaigns/${id}/prizes`, { method: 'POST', body: b }),
-  entries: (campaignId, result) => req(`/entries?${campaignId ? `campaignId=${campaignId}&` : ''}${result != null ? `result=${result}` : ''}`),
-  setClaim: (id, status) => req(`/entries/${id}/claim`, { method: 'POST', body: { status } }),
+  updatePrize: (id, b) => req(`/prizes/${id}`, { method: 'PUT', body: b }),
+  deletePrize: (id) => req(`/prizes/${id}`, { method: 'DELETE' }),
+
+  // Entries & Play
+  entries: (p) => req(`/entries${qs(p)}`),
+  setClaim: (id, status, notes) => req(`/entries/${id}/claim`, { method: 'POST', body: { status, notes } }),
   play: (b) => req('/play', { method: 'POST', body: b }),
-  vouchers: (campaignId, status) => req(`/vouchers?${campaignId ? `campaignId=${campaignId}&` : ''}${status != null ? `status=${status}` : ''}`),
+
+  // Vouchers, Batches & Simulator
+  vouchers: (p) => req(`/vouchers${qs(p)}`),
+  voucherBatches: (p) => req(`/voucher-batches${qs(p)}`),
+  generateVoucherBatch: (b) => req('/voucher-batches/generate', { method: 'POST', body: b }),
   generateVouchers: (campaignId, b) => req(`/campaigns/${campaignId}/vouchers/generate`, { method: 'POST', body: b }),
+  createVoucher: (b) => req('/vouchers', { method: 'POST', body: b }),
+  updateVoucher: (id, b) => req(`/vouchers/${id}`, { method: 'PUT', body: b }),
+  deleteVoucher: (id) => req(`/vouchers/${id}`, { method: 'DELETE' }),
+  voidVoucher: (id, reason) => req(`/vouchers/${id}/void`, { method: 'POST', body: { reason } }),
   redeemVoucher: (b) => req('/vouchers/redeem', { method: 'POST', body: b }),
+  simulateCart: (b) => req('/cart/simulate', { method: 'POST', body: b }),
+
+  // Anti-Fraud
+  antiFraudRules: (p) => req(`/anti-fraud/rules${qs(p)}`),
+  createAntiFraudRule: (b) => req('/anti-fraud/rules', { method: 'POST', body: b }),
+  updateAntiFraudRule: (id, b) => req(`/anti-fraud/rules/${id}`, { method: 'PUT', body: b }),
+  deleteAntiFraudRule: (id) => req(`/anti-fraud/rules/${id}`, { method: 'DELETE' }),
+  blockedEntries: (p) => req(`/anti-fraud/blocked${qs(p)}`),
+
+  // Orgs
+  orgs: (p) => req(`/orgs${qs(p)}`),
+  createOrg: (b) => req('/orgs', { method: 'POST', body: b }),
+  updateOrg: (id, b) => req(`/orgs/${id}`, { method: 'PUT', body: b }),
+  deleteOrg: (id) => req(`/orgs/${id}`, { method: 'DELETE' }),
+  switchOrg: (id) => req(`/orgs/${id}/switch`, { method: 'POST' }),
+  rotateOrgKey: (id) => req(`/orgs/${id}/rotate-key`, { method: 'POST' }),
+
+  // Reports & Exports & QR
+  promoBi: () => req('/reports/promo-bi'),
+  qrSvgUrl: (text) => `${base}/public/qr.svg?text=${encodeURIComponent(text || 'MINIPROMO')}`,
   exportPromoXlsx: () => downloadBlob('/export/promo.xlsx', 'khuyen-mai-voucher.xlsx'),
   exportPromoPdf: () => downloadBlob('/export/promo.pdf', 'bao-cao-khuyen-mai.pdf'),
+  exportBiExcel: () => downloadBlob('/export/bi.xlsx', 'MiniPromo-ROI-BI.xlsx'),
+  exportBiPdf: () => downloadBlob('/export/bi.pdf', 'MiniPromo-ROI-BI.pdf'),
   exportCampaignReportPdf: (id) => downloadBlob(`/export/campaigns/${id}/report.pdf`, `quyet-toan-chien-dich-${id}.pdf`),
   exportTableXlsx: (payload) => downloadBlob('/export/table.xlsx', payload?.fileName || 'du-lieu-promo.xlsx', { method: 'POST', body: payload }),
   exportTablePdf: (payload) => downloadBlob('/export/table.pdf', payload?.fileName || 'bao-cao-promo.pdf', { method: 'POST', body: payload })
 }
 
-export const fmtMoney = (n) => (n ?? 0).toLocaleString('vi-VN') + 'đ'
+export const fmtMoney = (n) => (Number(n || 0)).toLocaleString('vi-VN') + 'đ'
 export const fmtDate = (s) => s ? new Date(s).toLocaleDateString('vi-VN') : '—'
 export const fmtDateTime = (s) => s ? new Date(s).toLocaleString('vi-VN') : '—'
-export const CSTATUS = ['Nháp', 'Đang chạy', 'Kết thúc']
+
+export const CAMP_STATUSES = [
+  { value: 0, label: 'Nháp (Draft)', css: 'secondary' },
+  { value: 3, label: 'Chờ duyệt', css: 'warning' },
+  { value: 1, label: 'Đang chạy (Live)', css: 'success' },
+  { value: 4, label: 'Tạm dừng (Paused)', css: 'warning' },
+  { value: 2, label: 'Kết thúc', css: 'dark' }
+]
+export const CHANNELS = ['Omnichannel', 'TikTok Shop', 'Shopee Mall', 'VietQR POS', 'Showroom', 'Zalo OA', 'B2B']
+export const FRAUD_TYPES = [
+  { value: 0, label: 'Giới hạn lượt quay / SĐT' },
+  { value: 1, label: 'Giới hạn lượt quay / Thiết bị' },
+  { value: 2, label: 'Giới hạn đổi Voucher / SĐT' },
+  { value: 3, label: 'Kiểm soát tần suất (Cooldown)' }
+]

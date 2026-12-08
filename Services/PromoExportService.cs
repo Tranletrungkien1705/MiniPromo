@@ -1,11 +1,9 @@
 using System.Globalization;
+using System.Text.Json;
 using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using MiniPromo.Data;
 using MiniPromo.Models;
-using QuestPDF.Fluent;
-using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
 
 namespace MiniPromo.Services;
 
@@ -25,21 +23,19 @@ public interface IPromoExportService
     Task<byte[]> ExportPromoXlsxAsync(CancellationToken ct = default);
     Task<byte[]> ExportPromoPdfAsync(CancellationToken ct = default);
     Task<byte[]?> ExportCampaignReportPdfAsync(int campaignId, CancellationToken ct = default);
+    Task<byte[]> ExportBiExcelAsync(CancellationToken ct = default);
+    Task<byte[]> ExportBiPdfAsync(CancellationToken ct = default);
     byte[] ExportTableXlsx(TableExportRequest req);
     byte[] ExportTablePdf(TableExportRequest req);
 }
 
-public sealed class PromoExportService(AppDbContext db) : IPromoExportService
+public sealed class PromoExportService(AppDbContext db, ITenantContext? tenant) : IPromoExportService
 {
-    private static readonly string PdfFont = OperatingSystem.IsLinux() ? "DejaVu Sans" : "Arial";
-    private static readonly XLColor TealBg = XLColor.FromHtml("#0F766E");
+    private static readonly XLColor BrandBg = XLColor.FromHtml("#B45309");
     private static readonly XLColor ZebraBg = XLColor.FromHtml("#F8FAFC");
     private static readonly XLColor BorderClr = XLColor.FromHtml("#CBD5E1");
 
-    static PromoExportService()
-    {
-        QuestPDF.Settings.License = LicenseType.Community;
-    }
+    public PromoExportService(AppDbContext db) : this(db, null) { }
 
     public async Task<byte[]> ExportPromoXlsxAsync(CancellationToken ct = default)
     {
@@ -55,14 +51,16 @@ public sealed class PromoExportService(AppDbContext db) : IPromoExportService
             ("ID", 8),
             ("Mã CD", 16),
             ("Tên chiến dịch", 32),
+            ("Kênh bán", 16),
             ("Từ ngày", 14),
             ("Đến ngày", 14),
-            ("Trạng thái", 14),
+            ("Trạng thái", 16),
             ("Số hạng giải", 14),
             ("Tổng suất giải", 14),
             ("Đã phát", 12),
             ("Ngân sách trần", 18),
-            ("Mô tả", 40)
+            ("Đã chi", 18),
+            ("Mô tả", 36)
         };
         WriteHeaderRow(wsCamp, campHeaders);
 
@@ -73,15 +71,18 @@ public sealed class PromoExportService(AppDbContext db) : IPromoExportService
             wsCamp.Cell(r, 1).Value = c.Id;
             wsCamp.Cell(r, 2).Value = c.Code;
             wsCamp.Cell(r, 3).Value = c.Name;
-            wsCamp.Cell(r, 4).Value = c.FromDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
-            wsCamp.Cell(r, 5).Value = c.ToDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
-            wsCamp.Cell(r, 6).Value = Ui.Camp(c.Status).text;
-            wsCamp.Cell(r, 7).Value = c.Prizes.Count;
-            wsCamp.Cell(r, 8).Value = c.Prizes.Sum(p => p.Quantity);
-            wsCamp.Cell(r, 9).Value = c.Prizes.Sum(p => p.Awarded);
-            wsCamp.Cell(r, 10).Value = (double)c.BudgetCap;
-            wsCamp.Cell(r, 10).Style.NumberFormat.Format = "#,##0";
-            wsCamp.Cell(r, 11).Value = c.Description ?? "";
+            wsCamp.Cell(r, 4).Value = c.Channel;
+            wsCamp.Cell(r, 5).Value = c.FromDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+            wsCamp.Cell(r, 6).Value = c.ToDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+            wsCamp.Cell(r, 7).Value = Ui.Camp(c.Status).text;
+            wsCamp.Cell(r, 8).Value = c.Prizes.Count;
+            wsCamp.Cell(r, 9).Value = c.Prizes.Sum(p => p.Quantity);
+            wsCamp.Cell(r, 10).Value = c.Prizes.Sum(p => p.Awarded);
+            wsCamp.Cell(r, 11).Value = (double)c.BudgetCap;
+            wsCamp.Cell(r, 11).Style.NumberFormat.Format = "#,##0";
+            wsCamp.Cell(r, 12).Value = (double)c.BudgetUsed;
+            wsCamp.Cell(r, 12).Style.NumberFormat.Format = "#,##0";
+            wsCamp.Cell(r, 13).Value = c.Description ?? "";
             StyleDataRow(wsCamp, r, campHeaders.Length, i % 2 == 1);
         }
 
@@ -93,6 +94,8 @@ public sealed class PromoExportService(AppDbContext db) : IPromoExportService
             ("Mã CD", 16),
             ("Chiến dịch", 28),
             ("Mệnh giá (đ)", 16),
+            ("Đơn tối thiểu", 16),
+            ("Cộng dồn", 12),
             ("Trạng thái", 15),
             ("Người sử dụng", 22),
             ("SĐT", 16),
@@ -111,11 +114,14 @@ public sealed class PromoExportService(AppDbContext db) : IPromoExportService
             wsVoucher.Cell(r, 4).Value = v.Campaign?.Name ?? "";
             wsVoucher.Cell(r, 5).Value = (double)v.DiscountValue;
             wsVoucher.Cell(r, 5).Style.NumberFormat.Format = "#,##0";
-            wsVoucher.Cell(r, 6).Value = Ui.Voucher(v.Status).text;
-            wsVoucher.Cell(r, 7).Value = v.RedeemedBy ?? "";
-            wsVoucher.Cell(r, 8).Value = v.RedeemedPhone ?? "";
-            wsVoucher.Cell(r, 9).Value = v.RedeemedAt.HasValue ? v.RedeemedAt.Value.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture) : "—";
-            wsVoucher.Cell(r, 10).Value = v.ExpiresAt.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+            wsVoucher.Cell(r, 6).Value = (double)v.MinOrderAmount;
+            wsVoucher.Cell(r, 6).Style.NumberFormat.Format = "#,##0";
+            wsVoucher.Cell(r, 7).Value = v.IsStackable ? "Có" : "Độc quyền";
+            wsVoucher.Cell(r, 8).Value = Ui.Voucher(v.Status).text;
+            wsVoucher.Cell(r, 9).Value = v.RedeemedBy ?? "";
+            wsVoucher.Cell(r, 10).Value = v.RedeemedPhone ?? "";
+            wsVoucher.Cell(r, 11).Value = v.RedeemedAt.HasValue ? v.RedeemedAt.Value.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture) : "—";
+            wsVoucher.Cell(r, 12).Value = v.ExpiresAt.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
             StyleDataRow(wsVoucher, r, voucherHeaders.Length, i % 2 == 1);
         }
 
@@ -160,150 +166,79 @@ public sealed class PromoExportService(AppDbContext db) : IPromoExportService
 
     public async Task<byte[]> ExportPromoPdfAsync(CancellationToken ct = default)
     {
+        var orgName = await ResolveOrgNameAsync(ct);
         var campaigns = await db.Campaigns.AsNoTracking().Include(c => c.Prizes).OrderByDescending(c => c.Id).ToListAsync(ct);
         var entries = await db.Entries.AsNoTracking().Include(e => e.Prize).ToListAsync(ct);
-        var vouchers = await db.Vouchers.AsNoTracking().Include(v => v.Campaign).OrderByDescending(v => v.Id).Take(200).ToListAsync(ct);
+        var vouchers = await db.Vouchers.AsNoTracking().Include(v => v.Campaign).OrderByDescending(v => v.Id).Take(120).ToListAsync(ct);
 
         var totalPlays = entries.Count;
         var totalWins = entries.Count(e => e.Result == PlayResult.Win);
         var prizeValue = entries.Where(e => e.Result == PlayResult.Win && e.Prize != null).Sum(e => e.Prize!.Value);
         var redeemedVouchers = vouchers.Where(v => v.Status == VoucherStatus.Redeemed).ToList();
-        var redeemedValue = redeemedVouchers.Sum(v => v.DiscountValue);
+        var redeemedValue = redeemedVouchers.Sum(v => v.ActualDiscountApplied ?? v.DiscountValue);
 
-        var doc = Document.Create(container =>
-        {
-            container.Page(page =>
+        using var pdf = new LowMemPdfWriter(
+            "MINIPROMO · HỆ THỐNG QUẢN TRỊ KHUYẾN MÃI & VOUCHER ĐA KÊNH",
+            "BÁO CÁO CHIẾN DỊCH KHUYẾN MÃI & ĐỔI VOUCHER",
+            $"Đơn vị: {orgName} · Chiến dịch: {campaigns.Count} ({campaigns.Count(x => x.IsLiveNow)} LIVE) · Lượt chơi: {totalPlays:N0}",
+            $"Xuất lúc: {DateTime.Now:dd/MM/yyyy HH:mm}",
+            "MiniPromo Engine · Managed PdfSharpCore",
+            landscape: true);
+
+        pdf.AddKpiRow(
+        [
+            ("Chiến dịch KM", $"{campaigns.Count} ({campaigns.Count(x => x.IsLiveNow)} LIVE)"),
+            ("Lượt chơi / Trúng", $"{totalPlays:N0} / {totalWins:N0}"),
+            ("Giá trị giải thưởng", FmtMoney(prizeValue)),
+            ("Voucher đã đổi", $"{redeemedVouchers.Count} / {vouchers.Count}"),
+            ("Giá trị Voucher đã đổi", FmtMoney(redeemedValue))
+        ]);
+
+        pdf.AddSectionHeading("1. TỔNG HỢP CHIẾN DỊCH KHUYẾN MÃI & NGÂN SÁCH");
+        pdf.AddTable(
+            ["Mã CD", "Tên chiến dịch", "Kênh", "Thời gian", "Trạng thái", "Lượt chơi", "Trúng / Suất", "Giá trị trao"],
+            [1.1, 2.2, 1.0, 1.3, 1.1, 0.8, 0.9, 1.2],
+            campaigns.Select(c =>
             {
-                page.Size(PageSizes.A4.Landscape());
-                page.Margin(22);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(8.5f).FontColor(Color.FromHex("#0F172A")));
-
-                page.Header().Element(c => BuildPdfHeader(c, "BÁO CÁO CHIẾN DỊCH KHUYẾN MÃI & ĐỔI VOUCHER", "MiniPromo · Tổng hợp hiệu suất chiến dịch, quay thưởng & sử dụng mã Voucher"));
-
-                page.Content().PaddingTop(10).Column(col =>
+                var cEntries = entries.Where(e => e.CampaignId == c.Id).ToList();
+                var cWins = cEntries.Count(e => e.Result == PlayResult.Win);
+                var cVal = cEntries.Where(e => e.Result == PlayResult.Win && e.Prize != null).Sum(e => e.Prize!.Value);
+                return (IReadOnlyList<string>)new[]
                 {
-                    col.Spacing(10);
+                    c.Code, c.Name, c.Channel,
+                    $"{c.FromDate:dd/MM/yy} - {c.ToDate:dd/MM/yy}",
+                    Ui.Camp(c.Status).text,
+                    cEntries.Count.ToString("N0", CultureInfo.InvariantCulture),
+                    $"{cWins} / {c.Prizes.Sum(p => p.Quantity)}",
+                    FmtMoney(cVal)
+                };
+            }).ToList());
 
-                    col.Item().Row(row =>
-                    {
-                        row.Spacing(8);
-                        KpiBox(row.RelativeItem(), "Chiến dịch KM", $"{campaigns.Count} ({campaigns.Count(x => x.IsLiveNow)} LIVE)", "#0F766E");
-                        KpiBox(row.RelativeItem(), "Lượt chơi / Trúng", $"{totalPlays:N0} / {totalWins:N0}", "#0284C7");
-                        KpiBox(row.RelativeItem(), "Giá trị giải thưởng", FmtMoney(prizeValue), "#B45309");
-                        KpiBox(row.RelativeItem(), "Voucher đã đổi", $"{redeemedVouchers.Count} / {vouchers.Count}", "#059669");
-                        KpiBox(row.RelativeItem(), "Giá trị Voucher đã đổi", FmtMoney(redeemedValue), "#0F766E");
-                    });
+        pdf.AddSectionHeading("2. GIAO DỊCH ĐỔI VOUCHER GẦN ĐÂY");
+        pdf.AddTable(
+            ["Mã Voucher", "Chiến dịch", "Mệnh giá", "Đơn tối thiểu", "Trạng thái", "Khách hàng", "Thời điểm đổi"],
+            [1.3, 1.8, 1.0, 1.0, 1.0, 1.5, 1.2],
+            vouchers.Take(60).Select(v =>
+            {
+                var cust = string.IsNullOrWhiteSpace(v.RedeemedBy) ? "—" : $"{v.RedeemedBy} ({v.RedeemedPhone})";
+                return (IReadOnlyList<string>)new[]
+                {
+                    v.Code, v.Campaign?.Name ?? "—", FmtMoney(v.DiscountValue),
+                    v.MinOrderAmount > 0 ? FmtMoney(v.MinOrderAmount) : "0đ",
+                    Ui.Voucher(v.Status).text, cust,
+                    v.RedeemedAt.HasValue ? v.RedeemedAt.Value.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture) : "—"
+                };
+            }).ToList(),
+            "Chưa có dữ liệu Voucher.");
 
-                    col.Item().Text("1. Tổng hợp Chiến dịch Khuyến mãi").Bold().FontSize(10).FontColor(Color.FromHex("#0F766E"));
-
-                    col.Item().Table(table =>
-                    {
-                        table.ColumnsDefinition(cols =>
-                        {
-                            cols.ConstantColumn(75);
-                            cols.RelativeColumn(2.0f);
-                            cols.ConstantColumn(115);
-                            cols.ConstantColumn(68);
-                            cols.ConstantColumn(65);
-                            cols.ConstantColumn(65);
-                            cols.ConstantColumn(95);
-                        });
-
-                        table.Header(h =>
-                        {
-                            foreach (var hdr in new[] { "Mã CD", "Tên chiến dịch", "Thời gian", "Trạng thái", "Lượt chơi", "Trúng / Suất", "Giá trị trao" })
-                            {
-                                h.Cell().Background(Color.FromHex("#0F766E")).Padding(5)
-                                    .Text(hdr).FontColor(Colors.White).Bold().FontSize(8);
-                            }
-                        });
-
-                        for (var i = 0; i < campaigns.Count; i++)
-                        {
-                            var c = campaigns[i];
-                            var cEntries = entries.Where(e => e.CampaignId == c.Id).ToList();
-                            var cWins = cEntries.Count(e => e.Result == PlayResult.Win);
-                            var cVal = cEntries.Where(e => e.Result == PlayResult.Win && e.Prize != null).Sum(e => e.Prize!.Value);
-                            var bg = i % 2 == 1 ? Color.FromHex("#F8FAFC") : Colors.White;
-                            var cells = new[]
-                            {
-                                c.Code,
-                                c.Name,
-                                $"{c.FromDate:dd/MM/yyyy} - {c.ToDate:dd/MM/yyyy}",
-                                Ui.Camp(c.Status).text,
-                                cEntries.Count.ToString("N0", CultureInfo.InvariantCulture),
-                                $"{cWins} / {c.Prizes.Sum(p => p.Quantity)}",
-                                FmtMoney(cVal)
-                            };
-                            foreach (var val in cells)
-                            {
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor(Color.FromHex("#E2E8F0")).Padding(4).Text(val).FontSize(8);
-                            }
-                        }
-                    });
-
-                    col.Item().Text("2. Giao dịch Đổi Voucher gần đây").Bold().FontSize(10).FontColor(Color.FromHex("#0F766E"));
-
-                    col.Item().Table(table =>
-                    {
-                        table.ColumnsDefinition(cols =>
-                        {
-                            cols.ConstantColumn(105);
-                            cols.RelativeColumn(1.6f);
-                            cols.ConstantColumn(80);
-                            cols.ConstantColumn(75);
-                            cols.RelativeColumn(1.2f);
-                            cols.ConstantColumn(88);
-                        });
-
-                        table.Header(h =>
-                        {
-                            foreach (var hdr in new[] { "Mã Voucher", "Chiến dịch", "Mệnh giá", "Trạng thái", "Khách hàng", "Thời điểm đổi" })
-                            {
-                                h.Cell().Background(Color.FromHex("#0F766E")).Padding(5)
-                                    .Text(hdr).FontColor(Colors.White).Bold().FontSize(8);
-                            }
-                        });
-
-                        var topVouchers = vouchers.Take(60).ToList();
-                        if (topVouchers.Count == 0)
-                        {
-                            table.Cell().ColumnSpan(6).Padding(10).AlignCenter().Text("Chưa có dữ liệu Voucher.").Italic().FontColor(Color.FromHex("#64748B"));
-                        }
-
-                        for (var i = 0; i < topVouchers.Count; i++)
-                        {
-                            var v = topVouchers[i];
-                            var bg = i % 2 == 1 ? Color.FromHex("#F8FAFC") : Colors.White;
-                            var cust = string.IsNullOrWhiteSpace(v.RedeemedBy) ? "—" : $"{v.RedeemedBy} ({v.RedeemedPhone})";
-                            var cells = new[]
-                            {
-                                v.Code,
-                                v.Campaign?.Name ?? "—",
-                                FmtMoney(v.DiscountValue),
-                                Ui.Voucher(v.Status).text,
-                                cust,
-                                v.RedeemedAt.HasValue ? v.RedeemedAt.Value.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture) : "—"
-                            };
-                            foreach (var val in cells)
-                            {
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor(Color.FromHex("#E2E8F0")).Padding(4).Text(val).FontSize(8);
-                            }
-                        }
-                    });
-                });
-
-                page.Footer().Element(BuildPdfFooter);
-            });
-        });
-
-        return doc.GeneratePdf();
+        return pdf.Finish();
     }
 
     public async Task<byte[]?> ExportCampaignReportPdfAsync(int campaignId, CancellationToken ct = default)
     {
         var c = await db.Campaigns.AsNoTracking().Include(x => x.Prizes).FirstOrDefaultAsync(x => x.Id == campaignId, ct);
         if (c == null) return null;
+        var orgName = await ResolveOrgNameAsync(ct);
 
         var entries = await db.Entries.AsNoTracking().Include(e => e.Prize)
             .Where(e => e.CampaignId == campaignId)
@@ -319,148 +254,190 @@ public sealed class PromoExportService(AppDbContext db) : IPromoExportService
         var totalWins = entries.Count(e => e.Result == PlayResult.Win);
         var prizeValue = entries.Where(e => e.Result == PlayResult.Win && e.Prize != null).Sum(e => e.Prize!.Value);
         var voucherRedeemed = vouchers.Where(v => v.Status == VoucherStatus.Redeemed).ToList();
-        var voucherRedeemedValue = voucherRedeemed.Sum(v => v.DiscountValue);
+        var voucherRedeemedValue = voucherRedeemed.Sum(v => v.ActualDiscountApplied ?? v.DiscountValue);
 
-        var doc = Document.Create(container =>
-        {
-            container.Page(page =>
+        using var pdf = new LowMemPdfWriter(
+            "MINIPROMO · PHIẾU QUYẾT TOÁN NGÂN SÁCH CHIẾN DỊCH",
+            $"QUYẾT TOÁN CHIẾN DỊCH {c.Code}",
+            $"{c.Name} · Kênh: {c.Channel} · Đơn vị: {orgName}",
+            $"Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}",
+            $"MiniPromo Campaign Settlement · {c.Code}",
+            landscape: false);
+
+        pdf.AddSectionHeading("I. THÔNG TIN CHIẾN DỊCH & KIỂM SOÁT NGÂN SÁCH");
+        pdf.AddKeyValueGridWithQr(
+        [
+            ("Mã chiến dịch", c.Code),
+            ("Trạng thái", Ui.Camp(c.Status).text),
+            ("Tên chiến dịch", c.Name),
+            ("Kênh triển khai", c.Channel),
+            ("Thời gian áp dụng", $"{c.FromDate:dd/MM/yyyy} → {c.ToDate:dd/MM/yyyy}"),
+            ("Trọng số trượt", c.LoseWeight.ToString(CultureInfo.InvariantCulture)),
+            ("Ngân sách trần (Cap)", c.BudgetCap > 0 ? FmtMoney(c.BudgetCap) : "Không giới hạn"),
+            ("Đã tiêu thụ", FmtMoney(Math.Max(c.BudgetUsed, prizeValue + voucherRedeemedValue)))
+        ], $"https://minipromo.app/play/{c.Code}", $"QR {c.Code}");
+
+        pdf.AddKpiRow(
+        [
+            ("Lượt tham gia", totalPlays.ToString("N0", CultureInfo.InvariantCulture)),
+            ("Lượt trúng giải", totalWins.ToString("N0", CultureInfo.InvariantCulture)),
+            ("Tổng giải đã trao", FmtMoney(prizeValue)),
+            ("Voucher đã đổi", $"{voucherRedeemed.Count}/{vouchers.Count} ({FmtMoney(voucherRedeemedValue)})")
+        ]);
+
+        pdf.AddSectionHeading("1. CƠ CẤU GIẢI THƯỞNG & TÌNH TRẠNG PHÁT THƯỞNG");
+        pdf.AddTable(
+            ["Hạng", "Tên giải thưởng", "Đơn giá", "Tổng suất", "Đã phát", "Thành tiền"],
+            [1.1, 2.3, 1.1, 0.8, 0.8, 1.2],
+            c.Prizes.Select(p => (IReadOnlyList<string>)new[]
             {
-                page.Size(PageSizes.A4);
-                page.Margin(24);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(9).FontColor(Color.FromHex("#0F172A")));
+                p.Tier, p.Name, FmtMoney(p.Value),
+                p.Quantity.ToString(CultureInfo.InvariantCulture),
+                p.Awarded.ToString(CultureInfo.InvariantCulture),
+                FmtMoney(p.Value * p.Awarded)
+            }).ToList());
 
-                page.Header().Element(h => BuildPdfHeader(h, "PHIẾU QUYẾT TOÁN CHIẾN DỊCH KHUYẾN MÃI", $"Mã chiến dịch: {c.Code} · {c.Name}"));
+        var winners = entries.Where(e => e.Result == PlayResult.Win).Take(40).ToList();
+        pdf.AddSectionHeading($"2. DANH SÁCH KHÁCH HÀNG TRÚNG THƯỞNG ({totalWins} LƯỢT)");
+        pdf.AddTable(
+            ["Mã tem/QR", "Khách hàng", "SĐT", "Giải thưởng", "Trao thưởng"],
+            [1.2, 1.6, 1.1, 1.8, 1.0],
+            winners.Select(w => (IReadOnlyList<string>)new[]
+            {
+                w.Code, w.CustomerName ?? "Khách vãng lai", w.Phone ?? "—",
+                w.PrizeName ?? "—", Ui.Claim(w.Claim).text
+            }).ToList(),
+            "Chưa có lượt trúng thưởng.");
 
-                page.Content().PaddingTop(12).Column(col =>
-                {
-                    col.Spacing(10);
+        pdf.AddSignatureRow3(
+            ("NGƯỜI LẬP PHIẾU", "(Ký, ghi rõ họ tên)", c.SubmittedBy ?? "Marketing Ops"),
+            ("KẾ TOÁN ĐỐI SOÁT", "(Ký, ghi rõ họ tên)", "Phòng Tài chính Kế toán"),
+            ("PHÊ DUYỆT QUYẾT TOÁN", "(Ký, đóng dấu)", c.ApprovedBy ?? orgName));
 
-                    col.Item().Border(0.75f).BorderColor(Color.FromHex("#CBD5E1")).Background(Color.FromHex("#F8FAFC")).Padding(10).Column(info =>
-                    {
-                        info.Spacing(4);
-                        info.Item().Text(t => { t.Span("Tên chiến dịch: ").Bold(); t.Span(c.Name); });
-                        info.Item().Text(t => { t.Span("Thời gian áp dụng: ").Bold(); t.Span($"{c.FromDate:dd/MM/yyyy} → {c.ToDate:dd/MM/yyyy}   |   Trạng thái: {Ui.Camp(c.Status).text}"); });
-                        info.Item().Text(t => { t.Span("Ngân sách trần: ").Bold(); t.Span(c.BudgetCap > 0 ? FmtMoney(c.BudgetCap) : "Không giới hạn"); t.Span("   |   Trọng số không trúng: ").Bold(); t.Span(c.LoseWeight.ToString(CultureInfo.InvariantCulture)); });
-                        if (!string.IsNullOrWhiteSpace(c.Description))
-                            info.Item().Text(t => { t.Span("Mô tả: ").Bold(); t.Span(c.Description); });
-                    });
+        return pdf.Finish();
+    }
 
-                    col.Item().Row(row =>
-                    {
-                        row.Spacing(8);
-                        KpiBox(row.RelativeItem(), "Lượt tham gia", totalPlays.ToString("N0", CultureInfo.InvariantCulture), "#0F766E");
-                        KpiBox(row.RelativeItem(), "Lượt trúng giải", totalWins.ToString("N0", CultureInfo.InvariantCulture), "#0284C7");
-                        KpiBox(row.RelativeItem(), "Tổng giải đã trao", FmtMoney(prizeValue), "#B45309");
-                        KpiBox(row.RelativeItem(), "Voucher đã đổi", $"{voucherRedeemed.Count}/{vouchers.Count} ({FmtMoney(voucherRedeemedValue)})", "#059669");
-                    });
+    public async Task<byte[]> ExportBiExcelAsync(CancellationToken ct = default)
+    {
+        var camps = await db.Campaigns.AsNoTracking().Include(c => c.Prizes).OrderByDescending(c => c.Id).ToListAsync(ct);
+        var entries = await db.Entries.AsNoTracking().ToListAsync(ct);
+        var vouchers = await db.Vouchers.AsNoTracking().ToListAsync(ct);
+        var blocked = await db.BlockedEntries.AsNoTracking().OrderByDescending(b => b.Id).ToListAsync(ct);
 
-                    col.Item().Text("1. Cơ cấu Giải thưởng & Tình trạng phát thưởng").Bold().FontSize(10).FontColor(Color.FromHex("#0F766E"));
+        using var wb = new XLWorkbook();
 
-                    col.Item().Table(table =>
-                    {
-                        table.ColumnsDefinition(cols =>
-                        {
-                            cols.ConstantColumn(75);
-                            cols.RelativeColumn(2f);
-                            cols.ConstantColumn(85);
-                            cols.ConstantColumn(60);
-                            cols.ConstantColumn(60);
-                            cols.ConstantColumn(85);
-                        });
+        var wsRoi = wb.Worksheets.Add("ROI_ChienDich");
+        WriteHeaderRow(wsRoi,
+        [
+            ("Mã CD", 15), ("Tên chiến dịch", 30), ("Kênh", 15), ("Trạng thái", 16),
+            ("Ngân sách trần", 17), ("Đã chi", 17), ("Burn Rate (%)", 14),
+            ("GMV ước tính", 18), ("ROI (x)", 10), ("Tỷ lệ đổi Voucher (%)", 18)
+        ]);
+        for (int i = 0; i < camps.Count; i++)
+        {
+            var c = camps[i]; int r = i + 2;
+            var cV = vouchers.Where(v => v.CampaignId == c.Id).ToList();
+            var cRed = cV.Count(v => v.Status == VoucherStatus.Redeemed);
+            var pCost = c.Prizes.Sum(p => p.Value * p.Awarded);
+            var vCost = cV.Where(v => v.Status == VoucherStatus.Redeemed).Sum(v => v.ActualDiscountApplied ?? v.DiscountValue);
+            var used = Math.Max(c.BudgetUsed, pCost + vCost);
+            var burn = c.BudgetCap > 0 ? Math.Round(used / c.BudgetCap * 100m, 1) : 0m;
+            var gmv = c.EstimatedGmv > 0 ? c.EstimatedGmv : used * 4.5m;
+            var roi = used > 0 ? Math.Round(gmv / used, 2) : 0m;
+            var redRate = cV.Count > 0 ? Math.Round((decimal)cRed / cV.Count * 100m, 1) : 0m;
 
-                        table.Header(h =>
-                        {
-                            foreach (var hdr in new[] { "Hạng", "Tên giải thưởng", "Đơn giá", "Tổng suất", "Đã phát", "Thành tiền" })
-                            {
-                                h.Cell().Background(Color.FromHex("#0F766E")).Padding(5)
-                                    .Text(hdr).FontColor(Colors.White).Bold().FontSize(8);
-                            }
-                        });
+            wsRoi.Cell(r, 1).Value = c.Code;
+            wsRoi.Cell(r, 2).Value = c.Name;
+            wsRoi.Cell(r, 3).Value = c.Channel;
+            wsRoi.Cell(r, 4).Value = Ui.Camp(c.Status).text;
+            wsRoi.Cell(r, 5).Value = (double)c.BudgetCap; wsRoi.Cell(r, 5).Style.NumberFormat.Format = "#,##0";
+            wsRoi.Cell(r, 6).Value = (double)used; wsRoi.Cell(r, 6).Style.NumberFormat.Format = "#,##0";
+            wsRoi.Cell(r, 7).Value = (double)burn;
+            wsRoi.Cell(r, 8).Value = (double)gmv; wsRoi.Cell(r, 8).Style.NumberFormat.Format = "#,##0";
+            wsRoi.Cell(r, 9).Value = (double)roi;
+            wsRoi.Cell(r, 10).Value = (double)redRate;
+            StyleDataRow(wsRoi, r, 10, i % 2 == 1);
+        }
 
-                        for (var i = 0; i < c.Prizes.Count; i++)
-                        {
-                            var p = c.Prizes[i];
-                            var bg = i % 2 == 1 ? Color.FromHex("#F8FAFC") : Colors.White;
-                            var cells = new[]
-                            {
-                                p.Tier,
-                                p.Name,
-                                FmtMoney(p.Value),
-                                p.Quantity.ToString(CultureInfo.InvariantCulture),
-                                p.Awarded.ToString(CultureInfo.InvariantCulture),
-                                FmtMoney(p.Value * p.Awarded)
-                            };
-                            foreach (var val in cells)
-                            {
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor(Color.FromHex("#E2E8F0")).Padding(4).Text(val).FontSize(8);
-                            }
-                        }
-                    });
+        var wsFraud = wb.Worksheets.Add("ChongGianLan_AntiFraud");
+        WriteHeaderRow(wsFraud,
+        [
+            ("Chiến dịch", 15), ("Mã tem/Voucher", 18), ("SĐT", 15), ("Thiết bị", 18),
+            ("Quy tắc vi phạm", 28), ("Hành động", 12), ("Tiết kiệm ước tính", 18), ("Lý do", 42)
+        ]);
+        for (int i = 0; i < blocked.Count; i++)
+        {
+            var b = blocked[i]; int r = i + 2;
+            wsFraud.Cell(r, 1).Value = b.CampaignCode ?? "—";
+            wsFraud.Cell(r, 2).Value = b.EntryCode ?? "—";
+            wsFraud.Cell(r, 3).Value = b.Phone ?? "—";
+            wsFraud.Cell(r, 4).Value = b.DeviceFingerprint ?? "—";
+            wsFraud.Cell(r, 5).Value = b.RuleName;
+            wsFraud.Cell(r, 6).Value = b.ActionTaken;
+            wsFraud.Cell(r, 7).Value = (double)b.EstimatedSavedValue; wsFraud.Cell(r, 7).Style.NumberFormat.Format = "#,##0";
+            wsFraud.Cell(r, 8).Value = b.Reason;
+            StyleDataRow(wsFraud, r, 8, i % 2 == 1);
+        }
 
-                    col.Item().Text($"2. Danh sách Khách hàng trúng thưởng ({totalWins} lượt)").Bold().FontSize(10).FontColor(Color.FromHex("#0F766E"));
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return ms.ToArray();
+    }
 
-                    var winners = entries.Where(e => e.Result == PlayResult.Win).Take(40).ToList();
-                    col.Item().Table(table =>
-                    {
-                        table.ColumnsDefinition(cols =>
-                        {
-                            cols.ConstantColumn(90);
-                            cols.RelativeColumn(1.4f);
-                            cols.ConstantColumn(80);
-                            cols.RelativeColumn(1.4f);
-                            cols.ConstantColumn(70);
-                        });
+    public async Task<byte[]> ExportBiPdfAsync(CancellationToken ct = default)
+    {
+        var orgName = await ResolveOrgNameAsync(ct);
+        var camps = await db.Campaigns.AsNoTracking().Include(c => c.Prizes).OrderByDescending(c => c.Id).ToListAsync(ct);
+        var vouchers = await db.Vouchers.AsNoTracking().ToListAsync(ct);
+        var blocked = await db.BlockedEntries.AsNoTracking().ToListAsync(ct);
 
-                        table.Header(h =>
-                        {
-                            foreach (var hdr in new[] { "Mã tem/QR", "Khách hàng", "SĐT", "Giải thưởng", "Trao thưởng" })
-                            {
-                                h.Cell().Background(Color.FromHex("#0F766E")).Padding(5)
-                                    .Text(hdr).FontColor(Colors.White).Bold().FontSize(8);
-                            }
-                        });
-
-                        if (winners.Count == 0)
-                        {
-                            table.Cell().ColumnSpan(5).Padding(10).AlignCenter().Text("Chưa có lượt trúng thưởng.").Italic().FontColor(Color.FromHex("#64748B"));
-                        }
-
-                        for (var i = 0; i < winners.Count; i++)
-                        {
-                            var w = winners[i];
-                            var bg = i % 2 == 1 ? Color.FromHex("#F8FAFC") : Colors.White;
-                            foreach (var val in new[] { w.Code, w.CustomerName ?? "Khách vãng lai", w.Phone ?? "—", w.PrizeName ?? "—", Ui.Claim(w.Claim).text })
-                            {
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor(Color.FromHex("#E2E8F0")).Padding(4).Text(val).FontSize(8);
-                            }
-                        }
-                    });
-
-                    col.Item().PaddingTop(14).Row(sign =>
-                    {
-                        sign.RelativeItem().AlignCenter().Column(s =>
-                        {
-                            s.Item().AlignCenter().Text("NGƯỜI LẬP PHIẾU").Bold().FontSize(8.5f);
-                            s.Item().PaddingTop(26).AlignCenter().Text("(Ký, ghi rõ họ tên)").FontSize(7.5f).FontColor(Color.FromHex("#64748B"));
-                        });
-                        sign.RelativeItem().AlignCenter().Column(s =>
-                        {
-                            s.Item().AlignCenter().Text("KẾ TOÁN ĐỐI SOÁT").Bold().FontSize(8.5f);
-                            s.Item().PaddingTop(26).AlignCenter().Text("(Ký, ghi rõ họ tên)").FontSize(7.5f).FontColor(Color.FromHex("#64748B"));
-                        });
-                        sign.RelativeItem().AlignCenter().Column(s =>
-                        {
-                            s.Item().AlignCenter().Text("PHÊ DUYỆT QUYẾT TOÁN").Bold().FontSize(8.5f);
-                            s.Item().PaddingTop(26).AlignCenter().Text("(Ký, đóng dấu)").FontSize(7.5f).FontColor(Color.FromHex("#64748B"));
-                        });
-                    });
-                });
-
-                page.Footer().Element(BuildPdfFooter);
+        decimal totalUsed = 0, totalCap = 0, totalGmv = 0;
+        var rows = new List<IReadOnlyList<string>>();
+        foreach (var c in camps)
+        {
+            var cV = vouchers.Where(v => v.CampaignId == c.Id).ToList();
+            var cRed = cV.Count(v => v.Status == VoucherStatus.Redeemed);
+            var pCost = c.Prizes.Sum(p => p.Value * p.Awarded);
+            var vCost = cV.Where(v => v.Status == VoucherStatus.Redeemed).Sum(v => v.ActualDiscountApplied ?? v.DiscountValue);
+            var used = Math.Max(c.BudgetUsed, pCost + vCost);
+            var gmv = c.EstimatedGmv > 0 ? c.EstimatedGmv : used * 4.5m;
+            var burn = c.BudgetCap > 0 ? Math.Round(used / c.BudgetCap * 100m, 1) : 0m;
+            var roi = used > 0 ? Math.Round(gmv / used, 2) : 0m;
+            totalUsed += used; totalCap += c.BudgetCap; totalGmv += gmv;
+            rows.Add(new[]
+            {
+                c.Code, c.Name, c.Channel, Ui.Camp(c.Status).text,
+                FmtMoney(used), $"{burn:0.0}%", FmtMoney(gmv), $"{roi:0.00}x",
+                cV.Count > 0 ? $"{Math.Round((decimal)cRed / cV.Count * 100m, 1):0.0}%" : "0%"
             });
-        });
+        }
 
-        return doc.GeneratePdf();
+        using var pdf = new LowMemPdfWriter(
+            "MINIPROMO BI · PHÂN TÍCH ROI CHIẾN DỊCH & CHỐNG GIAN LẬN",
+            "BÁO CÁO QUẢN TRỊ ROI KHUYẾN MÃI, BURN-RATE & REDEMPTION",
+            $"Đơn vị: {orgName} · Tổng chiến dịch: {camps.Count} · Gian lận đã chặn: {blocked.Count}",
+            $"Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}",
+            "MiniPromo BI · PdfSharpCore",
+            landscape: true);
+
+        var avgBurn = totalCap > 0 ? Math.Round(totalUsed / totalCap * 100m, 1) : 0m;
+        var netRoi = totalUsed > 0 ? Math.Round(totalGmv / totalUsed, 2) : 0m;
+        pdf.AddKpiRow(
+        [
+            ("Tổng ngân sách đã chi", FmtMoney(totalUsed)),
+            ("Tỷ lệ Burn-rate", $"{avgBurn:0.0}%"),
+            ("GMV gia tăng ước tính", FmtMoney(totalGmv)),
+            ("Hệ số ROI", $"{netRoi:0.00}x"),
+            ("Ngăn chặn gian lận", $"{blocked.Count} lượt ({FmtMoney(blocked.Sum(b => b.EstimatedSavedValue))})")
+        ]);
+
+        pdf.AddSectionHeading("HIỆU QUẢ ROI, BURN-RATE & TỶ LỆ ĐỔI VOUCHER THEO CHIẾN DỊCH");
+        pdf.AddTable(
+            ["Mã CD", "Tên chiến dịch", "Kênh", "Trạng thái", "Đã chi", "Burn %", "GMV", "ROI", "Redeem %"],
+            [1.0, 2.0, 1.0, 1.1, 1.1, 0.7, 1.2, 0.6, 0.8],
+            rows);
+
+        return pdf.Finish();
     }
 
     public byte[] ExportTableXlsx(TableExportRequest req)
@@ -476,9 +453,7 @@ public sealed class PromoExportService(AppDbContext db) : IPromoExportService
         {
             var r = i + 2;
             for (var c = 0; c < cols.Count; c++)
-            {
                 SetCellValue(ws.Cell(r, c + 1), GetCellValue(rows[i], cols[c].Key));
-            }
             StyleDataRow(ws, r, cols.Count, i % 2 == 1);
         }
 
@@ -495,55 +470,28 @@ public sealed class PromoExportService(AppDbContext db) : IPromoExportService
         var subtitle = string.IsNullOrWhiteSpace(req.Subtitle) ? $"Tổng cộng {rows.Count} bản ghi" : req.Subtitle.Trim();
         var landscape = !string.Equals(req.Orientation, "portrait", StringComparison.OrdinalIgnoreCase);
 
-        var doc = Document.Create(container =>
-        {
-            container.Page(page =>
-            {
-                page.Size(landscape ? PageSizes.A4.Landscape() : PageSizes.A4);
-                page.Margin(22);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(8.5f).FontColor(Color.FromHex("#0F172A")));
+        using var pdf = new LowMemPdfWriter(
+            "MINIPROMO · XUẤT DỮ LIỆU BẢNG",
+            title.ToUpperInvariant(),
+            subtitle,
+            $"Xuất lúc: {DateTime.Now:dd/MM/yyyy HH:mm}",
+            "MiniPromo Engine · Managed PdfSharpCore",
+            landscape: landscape);
 
-                page.Header().Element(c => BuildPdfHeader(c, title, subtitle));
+        var headers = cols.Select(c => c.Header).ToList();
+        var weights = cols.Select(c => (double)Math.Clamp(c.Width, 8, 50)).ToList();
+        var strRows = rows
+            .Select(r => (IReadOnlyList<string>)cols.Select(c => Truncate(FormatVal(GetCellValue(r, c.Key)), 140)).ToArray())
+            .ToList();
+        pdf.AddTable(headers, weights, strRows, "Không có dữ liệu để xuất.");
+        return pdf.Finish();
+    }
 
-                page.Content().PaddingTop(10).Table(table =>
-                {
-                    table.ColumnsDefinition(def =>
-                    {
-                        foreach (var col in cols) def.RelativeColumn(Math.Clamp(col.Width, 8, 50));
-                    });
-
-                    table.Header(h =>
-                    {
-                        foreach (var col in cols)
-                        {
-                            var txt = h.Cell().Background(Color.FromHex("#0F766E")).Padding(5).Text(col.Header).FontColor(Colors.White).Bold().FontSize(8);
-                            if (string.Equals(col.Align, "right", StringComparison.OrdinalIgnoreCase)) txt.AlignRight();
-                        }
-                    });
-
-                    if (rows.Count == 0)
-                    {
-                        table.Cell().ColumnSpan((uint)Math.Max(1, cols.Count)).Padding(14).AlignCenter()
-                            .Text("Không có dữ liệu để xuất.").Italic().FontColor(Color.FromHex("#64748B"));
-                    }
-
-                    for (var i = 0; i < rows.Count; i++)
-                    {
-                        var bg = i % 2 == 1 ? Color.FromHex("#F8FAFC") : Colors.White;
-                        for (var c = 0; c < cols.Count; c++)
-                        {
-                            var val = FormatVal(GetCellValue(rows[i], cols[c].Key));
-                            var txt = table.Cell().Background(bg).BorderBottom(0.5f).BorderColor(Color.FromHex("#E2E8F0")).Padding(4).Text(Truncate(val, 140)).FontSize(8);
-                            if (string.Equals(cols[c].Align, "right", StringComparison.OrdinalIgnoreCase)) txt.AlignRight();
-                        }
-                    }
-                });
-
-                page.Footer().Element(BuildPdfFooter);
-            });
-        });
-
-        return doc.GeneratePdf();
+    private async Task<string> ResolveOrgNameAsync(CancellationToken ct)
+    {
+        var id = tenant?.OrgId ?? TenantContext.DefaultOrgId;
+        var org = await db.Orgs.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id, ct);
+        return org?.Name ?? "MiniPromo Enterprise";
     }
 
     private static void WriteHeaderRow(IXLWorksheet ws, (string Title, double Width)[] headers)
@@ -556,7 +504,7 @@ public sealed class PromoExportService(AppDbContext db) : IPromoExportService
             ws.Column(colIdx).Width = headers[i].Width;
             var cell = ws.Cell(1, colIdx);
             cell.Value = headers[i].Title;
-            cell.Style.Fill.BackgroundColor = TealBg;
+            cell.Style.Fill.BackgroundColor = BrandBg;
             cell.Style.Font.FontColor = XLColor.White;
             cell.Style.Font.Bold = true;
             cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
@@ -575,48 +523,6 @@ public sealed class PromoExportService(AppDbContext db) : IPromoExportService
             cell.Style.Border.BottomBorder = XLBorderStyleValues.Thin;
             cell.Style.Border.BottomBorderColor = BorderClr;
         }
-    }
-
-    private static void BuildPdfHeader(IContainer container, string title, string subtitle)
-    {
-        container.Background(Color.FromHex("#0F766E")).Padding(10).Row(r =>
-        {
-            r.RelativeItem().Column(left =>
-            {
-                left.Item().Text(title).FontColor(Colors.White).Bold().FontSize(13);
-                left.Item().PaddingTop(2).Text(subtitle).FontColor(Color.FromHex("#CCFBF1")).FontSize(8.5f);
-            });
-            r.ConstantItem(150).AlignRight().AlignMiddle().Column(right =>
-            {
-                right.Item().AlignRight().Text("MiniPromo Engine").FontColor(Colors.White).Bold().FontSize(9);
-                right.Item().AlignRight().Text($"Xuất lúc: {DateTime.Now:dd/MM/yyyy HH:mm}").FontColor(Color.FromHex("#CCFBF1")).FontSize(7.5f);
-            });
-        });
-    }
-
-    private static void BuildPdfFooter(IContainer container)
-    {
-        container.PaddingTop(6).BorderTop(0.5f).BorderColor(Color.FromHex("#CBD5E1")).Row(row =>
-        {
-            row.RelativeItem().Text($"MiniPromo · Báo cáo khuyến mãi & voucher ({DateTime.Now:dd/MM/yyyy HH:mm:ss})").FontSize(7.5f).FontColor(Color.FromHex("#64748B"));
-            row.ConstantItem(90).AlignRight().Text(t =>
-            {
-                t.DefaultTextStyle(s => s.FontSize(7.5f).FontColor(Color.FromHex("#64748B")));
-                t.Span("Trang ");
-                t.CurrentPageNumber();
-                t.Span(" / ");
-                t.TotalPages();
-            });
-        });
-    }
-
-    private static void KpiBox(IContainer container, string label, string value, string accentHex)
-    {
-        container.Border(0.75f).BorderColor(Color.FromHex("#CBD5E1")).Background(Color.FromHex("#FFFFFF")).Padding(7).Column(c =>
-        {
-            c.Item().Text(label).FontSize(7.5f).FontColor(Color.FromHex("#64748B"));
-            c.Item().PaddingTop(2).Text(value).FontSize(12).Bold().FontColor(Color.FromHex(accentHex));
-        });
     }
 
     private static List<ExportColumnDto> ResolveColumns(TableExportRequest req)
@@ -638,15 +544,14 @@ public sealed class PromoExportService(AppDbContext db) : IPromoExportService
     private static void SetCellValue(IXLCell cell, object? raw)
     {
         if (raw is null) { cell.Value = ""; return; }
-        if (raw is System.Text.Json.JsonElement je)
+        if (raw is JsonElement je)
         {
             switch (je.ValueKind)
             {
-                case System.Text.Json.JsonValueKind.Number when je.TryGetDouble(out var d): cell.Value = d; return;
-                case System.Text.Json.JsonValueKind.True: cell.Value = "Có"; return;
-                case System.Text.Json.JsonValueKind.False: cell.Value = "Không"; return;
-                case System.Text.Json.JsonValueKind.Null:
-                case System.Text.Json.JsonValueKind.Undefined: cell.Value = ""; return;
+                case JsonValueKind.Number when je.TryGetDouble(out var d): cell.Value = d; return;
+                case JsonValueKind.True: cell.Value = "Có"; return;
+                case JsonValueKind.False: cell.Value = "Không"; return;
+                case JsonValueKind.Null or JsonValueKind.Undefined: cell.Value = ""; return;
                 default: cell.Value = Truncate(je.ToString(), 500); return;
             }
         }
@@ -661,13 +566,13 @@ public sealed class PromoExportService(AppDbContext db) : IPromoExportService
     private static string FormatVal(object? raw)
     {
         if (raw is null) return "—";
-        if (raw is System.Text.Json.JsonElement je)
+        if (raw is JsonElement je)
         {
             return je.ValueKind switch
             {
-                System.Text.Json.JsonValueKind.Null or System.Text.Json.JsonValueKind.Undefined => "—",
-                System.Text.Json.JsonValueKind.True => "Có",
-                System.Text.Json.JsonValueKind.False => "Không",
+                JsonValueKind.Null or JsonValueKind.Undefined => "—",
+                JsonValueKind.True => "Có",
+                JsonValueKind.False => "Không",
                 _ => je.ToString()
             };
         }

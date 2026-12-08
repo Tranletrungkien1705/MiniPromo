@@ -24,6 +24,20 @@ public class ExportController(IPromoExportService exportSvc) : ControllerBase
         return File(bytes, PdfMime, $"bao-cao-khuyen-mai-{DateTime.Now:yyyyMMdd-HHmm}.pdf");
     }
 
+    [HttpGet("bi.xlsx")]
+    public async Task<IActionResult> BiXlsx(CancellationToken ct)
+    {
+        var bytes = await exportSvc.ExportBiExcelAsync(ct);
+        return File(bytes, XlsxMime, $"MiniPromo-ROI-BI-{DateTime.Now:yyyyMMdd}.xlsx");
+    }
+
+    [HttpGet("bi.pdf")]
+    public async Task<IActionResult> BiPdf(CancellationToken ct)
+    {
+        var bytes = await exportSvc.ExportBiPdfAsync(ct);
+        return File(bytes, PdfMime, $"MiniPromo-ROI-BI-{DateTime.Now:yyyyMMdd}.pdf");
+    }
+
     [HttpGet("campaigns/{id:int}/report.pdf")]
     public async Task<IActionResult> CampaignReportPdf(int id, CancellationToken ct)
     {
