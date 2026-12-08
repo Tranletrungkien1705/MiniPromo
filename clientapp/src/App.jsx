@@ -6,6 +6,9 @@ import { Dashboard, Campaigns } from './pages/DashboardCampaigns'
 import { Entries, Play } from './pages/EntriesPlay'
 import { Vouchers, CartSimulator } from './pages/VouchersSimulator'
 import { AntiFraud, PromoBi, Orgs } from './pages/AntiFraudBiOrgs'
+import RulesAndStackingPage from './pages/RulesAndStackingPage'
+import FlashSalesBundlesPage from './pages/FlashSalesBundlesPage'
+import Decree81AndClaimsPage from './pages/Decree81AndClaimsPage'
 
 const MODULES = [
   {
@@ -26,19 +29,22 @@ const MODULES = [
     ]
   },
   {
-    key: 'vouchers', label: 'Voucher & Giả lập', icon: 'ticket', path: '/vouchers',
-    match: (p) => p.startsWith('/vouchers') || p.startsWith('/simulator'),
+    key: 'vouchers', label: 'Voucher, Rules & Flash Sale', icon: 'ticket', path: '/vouchers',
+    match: (p) => p.startsWith('/vouchers') || p.startsWith('/simulator') || p.startsWith('/rules') || p.startsWith('/flash-sales'),
     subs: [
       { to: '/vouchers', label: 'Kho & Lô Voucher', icon: 'ticket', group: 'Voucher & Rule Engine' },
-      { to: '/simulator', label: 'Giả lập Xếp chồng', icon: 'cart', group: 'Voucher & Rule Engine' }
+      { to: '/rules', label: 'Quy tắc & Ma trận Xếp chồng', icon: 'list', group: 'Voucher & Rule Engine' },
+      { to: '/flash-sales', label: 'Flash Sale, Combo & Serial', icon: 'spark', group: 'Voucher & Rule Engine' },
+      { to: '/simulator', label: 'Giả lập Xếp chồng NĐ81', icon: 'cart', group: 'Voucher & Rule Engine' }
     ]
   },
   {
-    key: 'control', label: 'Kiểm soát & Org', icon: 'shield', path: '/anti-fraud',
-    match: (p) => p.startsWith('/anti-fraud') || p.startsWith('/masters'),
+    key: 'control', label: 'Kiểm soát, Pháp lý & Org', icon: 'shield', path: '/anti-fraud',
+    match: (p) => p.startsWith('/anti-fraud') || p.startsWith('/legal-claims') || p.startsWith('/masters'),
     subs: [
-      { to: '/anti-fraud', label: 'Chống gian lận (Anti-Fraud)', icon: 'shield', group: 'Bảo vệ & Multi-Tenant' },
-      { to: '/masters/orgs', label: 'Tổ chức / Multi-Tenant', icon: 'org', group: 'Bảo vệ & Multi-Tenant' }
+      { to: '/anti-fraud', label: 'Chống gian lận (Anti-Fraud)', icon: 'shield', group: 'Bảo vệ & Pháp lý NĐ81' },
+      { to: '/legal-claims', label: 'Sở Công Thương & Thuế 10%', icon: 'award', group: 'Bảo vệ & Pháp lý NĐ81' },
+      { to: '/masters/orgs', label: 'Tổ chức / Multi-Tenant', icon: 'org', group: 'Bảo vệ & Pháp lý NĐ81' }
     ]
   }
 ]
@@ -49,6 +55,7 @@ function Layout({ orgState, reloadOrgs }) {
   const loc = useLocation()
   const nav = useNavigate()
   const [collapsed, setCollapsed] = useState(false)
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [subFilter, setSubFilter] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
   const [cmdQ, setCmdQ] = useState('')
@@ -93,11 +100,21 @@ function Layout({ orgState, reloadOrgs }) {
   return (
     <div className="vc-shell">
       <header className="vc-topbar">
-        <div className="vc-brand" onClick={() => nav('/')}>
-          <div className="vc-brand-mark"><Icon name="brand" size={18} /></div>
-          <div>
-            <div className="vc-brand-name">MiniPromo</div>
-            <div className="vc-brand-sub">Khuyến mãi · Voucher · Anti-Fraud</div>
+        <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+          <button
+            type="button"
+            className="mobile-menu-btn"
+            aria-label="Mở menu"
+            onClick={() => setMobileNavOpen(o => !o)}
+          >
+            ☰
+          </button>
+          <div className="vc-brand" onClick={() => nav('/')}>
+            <div className="vc-brand-mark"><Icon name="brand" size={18} /></div>
+            <div>
+              <div className="vc-brand-name">MiniPromo</div>
+              <div className="vc-brand-sub">Khuyến mãi · Voucher · Anti-Fraud</div>
+            </div>
           </div>
         </div>
 
@@ -136,7 +153,8 @@ function Layout({ orgState, reloadOrgs }) {
       </header>
 
       <div className="vc-body">
-        <aside className={`vc-sidebar ${collapsed ? 'collapsed' : ''}`}>
+        {mobileNavOpen && <div className="mobile-nav-backdrop" onClick={() => setMobileNavOpen(false)} aria-hidden="true" />}
+        <aside className={`vc-sidebar ${collapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`}>
           <div className="vc-sidebar-head">
             <span className="vc-sidebar-title">Danh mục & Nghiệp vụ</span>
             <button type="button" className="vc-collapse-btn" onClick={() => setCollapsed(c => !c)} aria-label="Thu gọn menu">
@@ -152,7 +170,7 @@ function Layout({ orgState, reloadOrgs }) {
               return (
                 <React.Fragment key={s.to}>
                   {showGroup && <div className="vc-nav-group">{s.group}</div>}
-                  <NavLink to={s.to} end={s.end} className={({ isActive }) => `vc-sublink ${isActive ? 'active' : ''}`}>
+                  <NavLink to={s.to} end={s.end} onClick={() => setMobileNavOpen(false)} className={({ isActive }) => `vc-sublink ${isActive ? 'active' : ''}`}>
                     <Icon name={s.icon} size={15} />
                     <span>{s.label}</span>
                   </NavLink>
@@ -226,7 +244,10 @@ export default function App() {
         <Route path="campaigns" element={<Campaigns />} />
         <Route path="entries" element={<Entries />} />
         <Route path="vouchers" element={<Vouchers />} />
+        <Route path="rules" element={<RulesAndStackingPage />} />
+        <Route path="flash-sales" element={<FlashSalesBundlesPage />} />
         <Route path="anti-fraud" element={<AntiFraud />} />
+        <Route path="legal-claims" element={<Decree81AndClaimsPage />} />
         <Route path="simulator" element={<CartSimulator />} />
         <Route path="reports" element={<PromoBi />} />
         <Route path="masters/orgs" element={<Orgs onSwitched={reloadOrgs} />} />

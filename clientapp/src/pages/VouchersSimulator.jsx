@@ -375,10 +375,14 @@ function VoucherEditModal({ v, onClose, onSaved }) {
 }
 
 export function CartSimulator() {
-  const [orderAmount, setOrderAmount] = useState(1200000)
+  const [orderAmount, setOrderAmount] = useState(1600000)
   const [codesText, setCodesText] = useState('TT12-VCH-002, VQR15-0003, TET-VCH-001')
+  const [customerTier, setCustomerTier] = useState('VIP')
+  const [policyMode, setPolicyMode] = useState('BestForCustomer')
+  const [isConcentratedPromo, setIsConcentratedPromo] = useState(false)
   const [available, setAvailable] = useState([])
   const [res, setRes] = useState(null)
+  const [ruleEval, setRuleEval] = useState(null)
   const [err, setErr] = useState('')
 
   useEffect(() => {
@@ -389,8 +393,12 @@ export function CartSimulator() {
     try {
       setErr('')
       const codes = (overrideCodes ?? codesText).split(/[,;\n\s]+/).map(s => s.trim()).filter(Boolean)
-      const r = await api.simulateCart({ orderAmount: Number(orderAmount), voucherCodes: codes })
+      const [r, re] = await Promise.all([
+        api.simulateCart({ orderAmount: Number(orderAmount), voucherCodes: codes }),
+        api.evaluateCart({ orderAmount: Number(orderAmount), totalQty: 2, voucherCodes: codes, customerTier, policyMode, isConcentratedPromo }).catch(() => ({ data: null }))
+      ])
       setRes(r.data)
+      setRuleEval(re?.data)
     } catch (e) { setErr(e.message) }
   }
 
@@ -410,7 +418,7 @@ export function CartSimulator() {
       {err && <Flash msg={{ ok: false, text: err }} />}
       <div className="charts-grid">
         <div className="card">
-          <div className="card-header"><h1 className="card-title">Giả lập Giỏ hàng & Ma trận Xếp chồng Voucher (Stacking Simulator)</h1></div>
+          <div className="card-header"><h1 className="card-title">Giả lập Giỏ hàng, Rule Engine &amp; Ma trận Xếp chồng NĐ 81</h1></div>
           <div className="form-grid">
             <Field label="Tổng giá trị đơn hàng (đ) *">
               <input type="number" min="0" step="50000" value={orderAmount} onChange={e => setOrderAmount(e.target.value)} />
@@ -418,7 +426,22 @@ export function CartSimulator() {
             <Field label="Danh sách mã Voucher thử nghiệm (cách nhau dấu phẩy)">
               <input value={codesText} onChange={e => setCodesText(e.target.value)} placeholder="VD: TT12-VCH-002, VQR15-0003, TET-VCH-001" />
             </Field>
+            <Field label="Hạng khách hàng">
+              <select value={customerTier} onChange={e => setCustomerTier(e.target.value)}>
+                <option value="VIP">VIP</option><option value="B2B">B2B</option><option value="ALL">Khách thường</option>
+              </select>
+            </Field>
+            <Field label="Chế độ giải xung đột">
+              <select value={policyMode} onChange={e => setPolicyMode(e.target.value)}>
+                <option value="BestForCustomer">Lợi nhất cho Khách (BestForCustomer)</option>
+                <option value="HighestPriority">Ưu tiên Rule cao nhất (HighestPriority)</option>
+              </select>
+            </Field>
           </div>
+          <label className="row" style={{ marginTop: 8 }}>
+            <input type="checkbox" checked={isConcentratedPromo} onChange={e => setIsConcentratedPromo(e.target.checked)} />
+            <span>Chương trình KM Tập trung (NĐ 128/2024: Cho phép tổng giảm &gt; 50%, mặc định giới hạn trần 50% theo NĐ 81)</span>
+          </label>
           <div className="row" style={{ marginTop: 12, justifyContent: 'space-between' }}>
             <div className="row" style={{ gap: 6 }}>
               <button type="button" className="btn ghost xs" onClick={() => { setOrderAmount(600000); setCodesText('TT12-VCH-002, VQR15-0003'); runSim('TT12-VCH-002, VQR15-0003') }}>Kịch bản 2 mã Stackable</button>
@@ -448,13 +471,52 @@ export function CartSimulator() {
             </div>
             <div className="dl">
               <div className="dl-item"><span className="k">Giá trị đơn gốc</span><span className="v tnum">{fmtMoney(res.orderAmount)}</span></div>
-              <div className="dl-item"><span className="k">Tổng tiền được giảm</span><span className="v tnum" style={{ color: 'var(--ok)', fontSize: 17 }}>{fmtMoney(res.totalDiscount)} ({res.discountRatePct}%)</span></div>
-              <div className="dl-item"><span className="k">Khách phải thanh toán</span><span className="v tnum" style={{ color: 'var(--brand)', fontSize: 18 }}>{fmtMoney(res.finalAmount)}</span></div>
+              <div className="dl-item"><span className="k">Tổng giảm Voucher</span><span className="v tnum" style={{ color: 'var(--ok)', fontSize: 17 }}>{fmtMoney(res.totalDiscount)} ({res.discountRatePct}%)</span></div>
+              <div className="dl-item"><span className="k">Sau Voucher</span><span className="v tnum" style={{ color: 'var(--brand)', fontSize: 18 }}>{fmtMoney(res.finalAmount)}</span></div>
+              {ruleEval && (
+                <div className="dl-item"><span className="k">Rule Engine + NĐ 81 (Max {ruleEval.decree81MaxCapPct}%)</span><span className="v tnum" style={{ color: 'var(--ok)' }}>Giảm tổng {fmtMoney(ruleEval.totalDiscount)} ({ruleEval.effectiveDiscountPct}%)</span></div>
+              )}
             </div>
             <p style={{ margin: 0, fontWeight: 600 }}>{res.summary}</p>
           </div>
         )}
       </div>
+
+      {ruleEval && (
+        <div className="card">
+          <div className="card-header">
+            <h2 className="card-title">Đánh giá Rule Engine &amp; StackingMatrix Đa tầng</h2>
+            {ruleEval.conflictDetected && <Badge text="StackingMatrix đã lọc xung đột" css="warning" />}
+          </div>
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Mã</th><th>Tên chương trình / Rule</th><th>Nhóm</th><th>Nguồn</th><th className="right">Tiền giảm thực tế</th><th>Trạng thái / Lý do</th></tr></thead>
+              <tbody>
+                {(ruleEval.applied || []).map((a, i) => (
+                  <tr key={`app-${i}`}>
+                    <td className="mono"><strong>{a.code}</strong></td>
+                    <td>{a.name}</td>
+                    <td><Badge text={a.group} css="primary" /></td>
+                    <td>{a.source}</td>
+                    <td className="right tnum" style={{ color: 'var(--ok)', fontWeight: 700 }}>{fmtMoney(a.discountApplied)}</td>
+                    <td><Badge text="ÁP DỤNG" css="success" /></td>
+                  </tr>
+                ))}
+                {(ruleEval.rejections || []).map((r, i) => (
+                  <tr key={`rej-${i}`}>
+                    <td className="mono">{r.code}</td>
+                    <td>{r.name}</td>
+                    <td><Badge text={r.group} css="secondary" /></td>
+                    <td>Rule/Voucher</td>
+                    <td className="right tnum muted">0đ</td>
+                    <td>{r.reason}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {res && (
         <div className="card">

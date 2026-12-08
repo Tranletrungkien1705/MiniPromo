@@ -1,9 +1,12 @@
 using ClosedXML.Excel;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using MiniPromo.Controllers;
 using MiniPromo.Data;
 using MiniPromo.Models;
 using MiniPromo.Services;
+using System.Text.Json;
 using Xunit;
 
 namespace MiniPromo.Tests;
@@ -249,6 +252,77 @@ public class Phase2HWorkflowTests
 
             var (delOrg, _) = await svc.DeleteOrgAsync(created.Id);
             Assert.True(delOrg);
+        }
+    }
+
+    [Fact]
+    public async Task Wave23_StackingMatrix_FlashSaleLock_Decree81_And_Pit10Claims_Work()
+    {
+        var (db, _, _, conn) = NewEnv();
+        using (conn)
+        {
+            await Seeder.SeedAsync(db);
+            var tc = new TenantContext { OrgId = TenantContext.DefaultOrgId };
+            var ctrl = new Wave23Controller(db, tc);
+
+            // 1. Cart Evaluate with StackingMatrix & NĐ 81 50% cap
+            var evalRes = Assert.IsType<OkObjectResult>(await ctrl.EvaluateCart(
+                new CartEvalReq(2_000_000m, 2, ["TT12-VCH-002", "VQR15-0003"], "VIP", "BestForCustomer", false)));
+            var evalJson = JsonSerializer.Serialize(evalRes.Value);
+            Assert.Contains("conflictDetected", evalJson);
+            Assert.Contains("50", evalJson);
+
+            // 2. FlashSale Lock -> Commit -> Void lifecycle & BudgetLedger entries
+            var fsItem = await db.FlashSaleItems.FirstAsync(i => i.SkuCode == "DEN-MAN-HINH-PRO");
+            var beforeRem = fsItem.RemainingQty;
+            var resLock = Assert.IsType<OkObjectResult>(await ctrl.ReserveFlashSale(
+                new ReserveReq(fsItem.SlotId, fsItem.Id, fsItem.SkuCode, 1, "0909555666")));
+            var lockDoc = JsonDocument.Parse(JsonSerializer.Serialize(resLock.Value));
+            var rsvId = lockDoc.RootElement.GetProperty("reservationId").GetString()!;
+
+            var resCommit = Assert.IsType<OkObjectResult>(await ctrl.CommitReservation(new ReservationActionReq(rsvId, "ORD-TEST-1")));
+            Assert.Contains("Committed", JsonSerializer.Serialize(resCommit.Value));
+
+            var resVoid = Assert.IsType<OkObjectResult>(await ctrl.VoidReservation(new ReservationActionReq(rsvId)));
+            Assert.Contains("Released", JsonSerializer.Serialize(resVoid.Value));
+            await db.Entry(fsItem).ReloadAsync();
+            Assert.Equal(beforeRem, fsItem.RemainingQty);
+
+            // 3. Decree 81 Filing: >50% blocked unless ConcentratedProgram; 50% state duty on unclaimed prize
+            var badFiling = await ctrl.UpsertFiling(new TradeDeptFiling
+            {
+                FilingNo = "BAD-81", CampaignCode = "TET2026", TotalPrizeValue = 100_000_000m,
+                MaxDiscountPctApplied = 70m, IsConcentratedProgram = false
+            });
+            Assert.IsType<BadRequestObjectResult>(badFiling);
+
+            var okFiling = Assert.IsType<OkObjectResult>(await ctrl.UpsertFiling(new TradeDeptFiling
+            {
+                FilingNo = "OK-81-TEST", CampaignCode = "TET2026", TotalPrizeValue = 100_000_000m,
+                MaxDiscountPctApplied = 35m, IsConcentratedProgram = false, UnclaimedPrizeValue = 10_000_000m
+            }));
+            var savedFiling = Assert.IsType<TradeDeptFiling>(okFiling.Value);
+            Assert.Equal(5_000_000m, savedFiling.StateDutyPayable50Pct);
+
+            // 4. 10% PIT Calculation on Prize > 10,000,000 VND (30M -> 2M tax -> 28M net)
+            var okClaim = Assert.IsType<OkObjectResult>(await ctrl.CreateClaim(new ClaimFulfillment
+            {
+                CustomerName = "Khách VIP Trúng Xe", Phone = "0908999111", PrizeName = "Xe máy Honda", PrizeValue = 30_000_000m
+            }));
+            var savedClaim = Assert.IsType<ClaimFulfillment>(okClaim.Value);
+            Assert.Equal(2_000_000m, savedClaim.PitTaxAmount);
+            Assert.Equal(28_000_000m, savedClaim.NetPrizeValue);
+
+            // 5. Wave 2-3 Excel & PDF Exports
+            var rXlsx = Assert.IsType<FileContentResult>(await ctrl.ExportRulesXlsx());
+            Assert.Equal((byte)'P', rXlsx.FileContents[0]);
+            Assert.Equal((byte)'K', rXlsx.FileContents[1]);
+
+            var fPdf = Assert.IsType<FileContentResult>(await ctrl.ExportFlashSalesPdf());
+            Assert.Equal("%PDF-", System.Text.Encoding.ASCII.GetString(fPdf.FileContents, 0, 5));
+
+            var dPdf = Assert.IsType<FileContentResult>(await ctrl.ExportFilingsPdf());
+            Assert.Equal("%PDF-", System.Text.Encoding.ASCII.GetString(dPdf.FileContents, 0, 5));
         }
     }
 }

@@ -51,6 +51,7 @@ public static class Seeder
         }
 
         await SeedRichEnterpriseDataAsync(db);
+        await SeedWave23Async(db);
     }
 
     /// <summary>Backfill dữ liệu khuyến mãi đa kênh tiếng Việt — 100% idempotent theo mã nghiệp vụ.</summary>
@@ -416,7 +417,9 @@ public static class Seeder
             "ALTER TABLE \"Orgs\" ADD COLUMN \"ChannelScope\" TEXT NULL",
             "ALTER TABLE \"Orgs\" ADD COLUMN \"IsActive\" INTEGER NOT NULL DEFAULT 1",
             "ALTER TABLE \"Campaigns\" ADD COLUMN \"BudgetCap\" TEXT NOT NULL DEFAULT '0'",
+            "ALTER TABLE \"Campaigns\" ADD COLUMN \"BudgetReserved\" TEXT NOT NULL DEFAULT '0'",
             "ALTER TABLE \"Campaigns\" ADD COLUMN \"BudgetUsed\" TEXT NOT NULL DEFAULT '0'",
+            "ALTER TABLE \"Campaigns\" ADD COLUMN \"BudgetRefunded\" TEXT NOT NULL DEFAULT '0'",
             "ALTER TABLE \"Campaigns\" ADD COLUMN \"EstimatedGmv\" TEXT NOT NULL DEFAULT '0'",
             "ALTER TABLE \"Campaigns\" ADD COLUMN \"Channel\" TEXT NOT NULL DEFAULT 'Omnichannel'",
             "ALTER TABLE \"Campaigns\" ADD COLUMN \"ApprovalStatus\" INTEGER NOT NULL DEFAULT 0",
@@ -428,6 +431,8 @@ public static class Seeder
             "ALTER TABLE \"Campaigns\" ADD COLUMN \"PauseReason\" TEXT NULL",
             "ALTER TABLE \"Campaigns\" ADD COLUMN \"StackingGroup\" TEXT NOT NULL DEFAULT 'DEFAULT'",
             "ALTER TABLE \"Campaigns\" ADD COLUMN \"Priority\" INTEGER NOT NULL DEFAULT 100",
+            "ALTER TABLE \"Campaigns\" ADD COLUMN \"TradeDeptNotificationNo\" TEXT NULL",
+            "ALTER TABLE \"Campaigns\" ADD COLUMN \"IsConcentratedPromo\" INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE \"Campaigns\" ADD COLUMN \"UpdatedAt\" TEXT NOT NULL DEFAULT '2026-01-01'",
             "ALTER TABLE \"Prizes\" ADD COLUMN \"DailyMaxQuota\" INTEGER NULL",
             "ALTER TABLE \"Prizes\" ADD COLUMN \"ColorHex\" TEXT NULL",
@@ -454,14 +459,20 @@ public static class Seeder
             "ALTER TABLE \"Vouchers\" ADD COLUMN \"VoidReason\" TEXT NULL",
             "CREATE TABLE IF NOT EXISTS \"AntiFraudRules\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_AntiFraudRules\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"RuleCode\" TEXT NOT NULL, \"RuleName\" TEXT NOT NULL, \"RuleType\" INTEGER NOT NULL, \"MaxThreshold\" INTEGER NOT NULL DEFAULT 5, \"WindowHours\" INTEGER NOT NULL DEFAULT 24, \"Action\" INTEGER NOT NULL DEFAULT 0, \"IsActive\" INTEGER NOT NULL DEFAULT 1, \"Description\" TEXT NULL, \"CreatedAt\" TEXT NOT NULL, \"UpdatedAt\" TEXT NOT NULL)",
             "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_AntiFraudRules_OrgId_RuleCode\" ON \"AntiFraudRules\" (\"OrgId\", \"RuleCode\")",
-            "CREATE TABLE IF NOT EXISTS \"BlockedEntries\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_BlockedEntries\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"CampaignId\" INTEGER NULL, \"CampaignCode\" TEXT NULL, \"EntryCode\" TEXT NULL, \"Phone\" TEXT NULL, \"DeviceFingerprint\" TEXT NULL, \"IpAddress\" TEXT NULL, \"RuleCode\" TEXT NOT NULL, \"RuleName\" TEXT NOT NULL, \"ActionTaken\" TEXT NOT NULL, \"Reason\" TEXT NOT NULL, \"EstimatedSavedValue\" TEXT NOT NULL DEFAULT '0', \"CreatedAt\" TEXT NOT NULL)"
+            "CREATE TABLE IF NOT EXISTS \"BlockedEntries\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_BlockedEntries\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"CampaignId\" INTEGER NULL, \"CampaignCode\" TEXT NULL, \"EntryCode\" TEXT NULL, \"Phone\" TEXT NULL, \"DeviceFingerprint\" TEXT NULL, \"IpAddress\" TEXT NULL, \"RuleCode\" TEXT NOT NULL, \"RuleName\" TEXT NOT NULL, \"ActionTaken\" TEXT NOT NULL, \"Reason\" TEXT NOT NULL, \"EstimatedSavedValue\" TEXT NOT NULL DEFAULT '0', \"CreatedAt\" TEXT NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS \"PromotionRules\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_PromotionRules\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"CampaignId\" INTEGER NOT NULL, \"RuleCode\" TEXT NOT NULL, \"RuleName\" TEXT NOT NULL, \"TriggerType\" TEXT NOT NULL, \"MinOrderAmount\" TEXT NOT NULL, \"MinQty\" INTEGER NOT NULL, \"TargetTier\" TEXT NULL, \"DiscountType\" INTEGER NOT NULL, \"DiscountValue\" TEXT NOT NULL, \"DiscountPercent\" TEXT NOT NULL, \"MaxDiscountAmount\" TEXT NOT NULL, \"StackingGroup\" TEXT NOT NULL, \"StackingPolicy\" TEXT NOT NULL, \"Priority\" INTEGER NOT NULL, \"IsConcentratedPromo\" INTEGER NOT NULL, \"IsActive\" INTEGER NOT NULL, \"CreatedAt\" TEXT NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS \"StackingMatrices\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_StackingMatrices\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"MatrixCode\" TEXT NOT NULL, \"PrimaryGroup\" TEXT NOT NULL, \"SecondaryGroup\" TEXT NOT NULL, \"Compatibility\" TEXT NOT NULL, \"Reason\" TEXT NOT NULL, \"IsActive\" INTEGER NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS \"FlashSaleSlots\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_FlashSaleSlots\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"CampaignId\" INTEGER NOT NULL, \"SlotCode\" TEXT NOT NULL, \"SlotName\" TEXT NOT NULL, \"StartAt\" TEXT NOT NULL, \"EndAt\" TEXT NOT NULL, \"MaxOrderQtyPerUser\" INTEGER NOT NULL, \"Status\" TEXT NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS \"FlashSaleItems\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_FlashSaleItems\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"SlotId\" INTEGER NOT NULL, \"SkuCode\" TEXT NOT NULL, \"SkuName\" TEXT NOT NULL, \"OriginalPrice\" TEXT NOT NULL, \"FlashPrice\" TEXT NOT NULL, \"AllocatedQuota\" INTEGER NOT NULL, \"SoldQty\" INTEGER NOT NULL, \"ReservedQty\" INTEGER NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS \"StockReservations\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_StockReservations\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"ReservationId\" TEXT NOT NULL, \"SlotId\" INTEGER NOT NULL, \"ItemId\" INTEGER NOT NULL, \"SkuCode\" TEXT NOT NULL, \"CustomerPhone\" TEXT NOT NULL, \"Qty\" INTEGER NOT NULL, \"VoucherCode\" TEXT NULL, \"DiscountApplied\" TEXT NOT NULL, \"Status\" TEXT NOT NULL, \"OrderRef\" TEXT NULL, \"ExpiresAt\" TEXT NOT NULL, \"CreatedAt\" TEXT NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS \"Bundles\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_Bundles\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"CampaignId\" INTEGER NOT NULL, \"BundleCode\" TEXT NOT NULL, \"BundleName\" TEXT NOT NULL, \"RegularPriceTotal\" TEXT NOT NULL, \"BundlePrice\" TEXT NOT NULL, \"SkuSummary\" TEXT NOT NULL, \"StockQty\" INTEGER NOT NULL, \"SoldQty\" INTEGER NOT NULL, \"IsActive\" INTEGER NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS \"SerialBatches\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_SerialBatches\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"CampaignId\" INTEGER NOT NULL, \"BatchCode\" TEXT NOT NULL, \"BatchName\" TEXT NOT NULL, \"Prefix\" TEXT NOT NULL, \"Channel\" TEXT NOT NULL, \"TotalCount\" INTEGER NOT NULL, \"IssuedCount\" INTEGER NOT NULL, \"ScannedCount\" INTEGER NOT NULL, \"Status\" TEXT NOT NULL, \"CreatedAt\" TEXT NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS \"SerialCodes\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_SerialCodes\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"BatchId\" INTEGER NOT NULL, \"CampaignId\" INTEGER NOT NULL, \"SerialNumber\" TEXT NOT NULL, \"Status\" TEXT NOT NULL, \"IssuedToPhone\" TEXT NULL, \"IssuedAt\" TEXT NULL, \"ScannedAt\" TEXT NULL)",
+            "CREATE TABLE IF NOT EXISTS \"BudgetLedgers\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_BudgetLedgers\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"CampaignId\" INTEGER NOT NULL, \"CampaignCode\" TEXT NOT NULL, \"EntryType\" TEXT NOT NULL, \"RefCode\" TEXT NOT NULL, \"Amount\" TEXT NOT NULL, \"BalanceAfter\" TEXT NOT NULL, \"Note\" TEXT NOT NULL, \"CreatedBy\" TEXT NOT NULL, \"CreatedAt\" TEXT NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS \"TradeDeptFilings\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_TradeDeptFilings\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"CampaignId\" INTEGER NOT NULL, \"CampaignCode\" TEXT NOT NULL, \"FilingNo\" TEXT NOT NULL, \"AuthorityName\" TEXT NOT NULL, \"PromoForm\" TEXT NOT NULL, \"RegisteredAt\" TEXT NOT NULL, \"TotalPrizeValue\" TEXT NOT NULL, \"MaxDiscountPctApplied\" TEXT NOT NULL, \"IsConcentratedProgram\" INTEGER NOT NULL, \"UnclaimedPrizeValue\" TEXT NOT NULL, \"StateDutyPayable50Pct\" TEXT NOT NULL, \"FilingStatus\" TEXT NOT NULL, \"ResultReportDueAt\" TEXT NOT NULL, \"Notes\" TEXT NULL)",
+            "CREATE TABLE IF NOT EXISTS \"ClaimFulfillments\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_ClaimFulfillments\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"EntryId\" INTEGER NOT NULL, \"CampaignId\" INTEGER NOT NULL, \"CampaignCode\" TEXT NOT NULL, \"CustomerName\" TEXT NOT NULL, \"Phone\" TEXT NOT NULL, \"IdCardNo\" TEXT NOT NULL, \"TaxCode\" TEXT NOT NULL, \"PrizeName\" TEXT NOT NULL, \"PrizeValue\" TEXT NOT NULL, \"PitTaxAmount\" TEXT NOT NULL, \"NetPrizeValue\" TEXT NOT NULL, \"DeliveryStatus\" TEXT NOT NULL, \"TrackingCode\" TEXT NULL, \"DeliveredAt\" TEXT NULL, \"CreatedAt\" TEXT NOT NULL)"
         };
-
-        foreach (var s in sql)
-        {
-            try { await db.Database.ExecuteSqlRawAsync(s); }
-            catch (Exception ex) { Serilog.Log.Debug("MigrateSqliteAutoAsync skipped: {Msg}", ex.Message); }
-        }
+        await ExecuteDdlListIgnoreErrorsAsync(db, sql, "MigrateSqliteAutoAsync");
     }
 
     private static async Task MigratePostgresAsync(AppDbContext db)
@@ -479,7 +490,9 @@ public static class Seeder
             "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_Orgs_ApiKey\" ON minipromo.\"Orgs\" (\"ApiKey\")",
 
             "ALTER TABLE minipromo.\"Campaigns\" ADD COLUMN IF NOT EXISTS \"BudgetCap\" numeric(18,2) NOT NULL DEFAULT 0",
+            "ALTER TABLE minipromo.\"Campaigns\" ADD COLUMN IF NOT EXISTS \"BudgetReserved\" numeric(18,2) NOT NULL DEFAULT 0",
             "ALTER TABLE minipromo.\"Campaigns\" ADD COLUMN IF NOT EXISTS \"BudgetUsed\" numeric(18,2) NOT NULL DEFAULT 0",
+            "ALTER TABLE minipromo.\"Campaigns\" ADD COLUMN IF NOT EXISTS \"BudgetRefunded\" numeric(18,2) NOT NULL DEFAULT 0",
             "ALTER TABLE minipromo.\"Campaigns\" ADD COLUMN IF NOT EXISTS \"EstimatedGmv\" numeric(18,2) NOT NULL DEFAULT 0",
             "ALTER TABLE minipromo.\"Campaigns\" ADD COLUMN IF NOT EXISTS \"Channel\" text NOT NULL DEFAULT 'Omnichannel'",
             "ALTER TABLE minipromo.\"Campaigns\" ADD COLUMN IF NOT EXISTS \"ApprovalStatus\" integer NOT NULL DEFAULT 0",
@@ -491,6 +504,8 @@ public static class Seeder
             "ALTER TABLE minipromo.\"Campaigns\" ADD COLUMN IF NOT EXISTS \"PauseReason\" text NULL",
             "ALTER TABLE minipromo.\"Campaigns\" ADD COLUMN IF NOT EXISTS \"StackingGroup\" text NOT NULL DEFAULT 'DEFAULT'",
             "ALTER TABLE minipromo.\"Campaigns\" ADD COLUMN IF NOT EXISTS \"Priority\" integer NOT NULL DEFAULT 100",
+            "ALTER TABLE minipromo.\"Campaigns\" ADD COLUMN IF NOT EXISTS \"TradeDeptNotificationNo\" text NULL",
+            "ALTER TABLE minipromo.\"Campaigns\" ADD COLUMN IF NOT EXISTS \"IsConcentratedPromo\" boolean NOT NULL DEFAULT false",
             "ALTER TABLE minipromo.\"Campaigns\" ADD COLUMN IF NOT EXISTS \"UpdatedAt\" timestamp NOT NULL DEFAULT now()",
 
             "ALTER TABLE minipromo.\"Prizes\" ADD COLUMN IF NOT EXISTS \"DailyMaxQuota\" integer NULL",
@@ -523,13 +538,170 @@ public static class Seeder
             $"CREATE TABLE IF NOT EXISTS minipromo.\"AntiFraudRules\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"RuleCode\" text NOT NULL DEFAULT '', \"RuleName\" text NOT NULL DEFAULT '', \"RuleType\" integer NOT NULL DEFAULT 0, \"MaxThreshold\" integer NOT NULL DEFAULT 5, \"WindowHours\" integer NOT NULL DEFAULT 24, \"Action\" integer NOT NULL DEFAULT 0, \"IsActive\" boolean NOT NULL DEFAULT true, \"Description\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"UpdatedAt\" timestamp NOT NULL DEFAULT now())",
             "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_AntiFraudRules_OrgId_RuleCode\" ON minipromo.\"AntiFraudRules\" (\"OrgId\", \"RuleCode\")",
 
-            $"CREATE TABLE IF NOT EXISTS minipromo.\"BlockedEntries\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"CampaignId\" integer NULL, \"CampaignCode\" text NULL, \"EntryCode\" text NULL, \"Phone\" text NULL, \"DeviceFingerprint\" text NULL, \"IpAddress\" text NULL, \"RuleCode\" text NOT NULL DEFAULT '', \"RuleName\" text NOT NULL DEFAULT '', \"ActionTaken\" text NOT NULL DEFAULT 'Blocked', \"Reason\" text NOT NULL DEFAULT '', \"EstimatedSavedValue\" numeric(18,2) NOT NULL DEFAULT 0, \"CreatedAt\" timestamp NOT NULL DEFAULT now())"
+            $"CREATE TABLE IF NOT EXISTS minipromo.\"BlockedEntries\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"CampaignId\" integer NULL, \"CampaignCode\" text NULL, \"EntryCode\" text NULL, \"Phone\" text NULL, \"DeviceFingerprint\" text NULL, \"IpAddress\" text NULL, \"RuleCode\" text NOT NULL DEFAULT '', \"RuleName\" text NOT NULL DEFAULT '', \"ActionTaken\" text NOT NULL DEFAULT 'Blocked', \"Reason\" text NOT NULL DEFAULT '', \"EstimatedSavedValue\" numeric(18,2) NOT NULL DEFAULT 0, \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
+
+            $"CREATE TABLE IF NOT EXISTS minipromo.\"PromotionRules\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"CampaignId\" integer NOT NULL DEFAULT 0, \"RuleCode\" text NOT NULL DEFAULT '', \"RuleName\" text NOT NULL DEFAULT '', \"TriggerType\" text NOT NULL DEFAULT 'CartTotal', \"MinOrderAmount\" numeric(18,2) NOT NULL DEFAULT 0, \"MinQty\" integer NOT NULL DEFAULT 1, \"TargetTier\" text NULL, \"DiscountType\" integer NOT NULL DEFAULT 1, \"DiscountValue\" numeric(18,2) NOT NULL DEFAULT 0, \"DiscountPercent\" numeric(5,2) NOT NULL DEFAULT 0, \"MaxDiscountAmount\" numeric(18,2) NOT NULL DEFAULT 0, \"StackingGroup\" text NOT NULL DEFAULT 'CART_RULE', \"StackingPolicy\" text NOT NULL DEFAULT 'Stackable', \"Priority\" integer NOT NULL DEFAULT 100, \"IsConcentratedPromo\" boolean NOT NULL DEFAULT false, \"IsActive\" boolean NOT NULL DEFAULT true, \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
+            $"CREATE TABLE IF NOT EXISTS minipromo.\"StackingMatrices\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"MatrixCode\" text NOT NULL DEFAULT '', \"PrimaryGroup\" text NOT NULL DEFAULT '', \"SecondaryGroup\" text NOT NULL DEFAULT '', \"Compatibility\" text NOT NULL DEFAULT 'Blocked', \"Reason\" text NOT NULL DEFAULT '', \"IsActive\" boolean NOT NULL DEFAULT true)",
+            $"CREATE TABLE IF NOT EXISTS minipromo.\"FlashSaleSlots\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"CampaignId\" integer NOT NULL DEFAULT 0, \"SlotCode\" text NOT NULL DEFAULT '', \"SlotName\" text NOT NULL DEFAULT '', \"StartAt\" timestamp NOT NULL DEFAULT now(), \"EndAt\" timestamp NOT NULL DEFAULT now(), \"MaxOrderQtyPerUser\" integer NOT NULL DEFAULT 2, \"Status\" text NOT NULL DEFAULT 'Active')",
+            $"CREATE TABLE IF NOT EXISTS minipromo.\"FlashSaleItems\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"SlotId\" integer NOT NULL DEFAULT 0, \"SkuCode\" text NOT NULL DEFAULT '', \"SkuName\" text NOT NULL DEFAULT '', \"OriginalPrice\" numeric(18,2) NOT NULL DEFAULT 0, \"FlashPrice\" numeric(18,2) NOT NULL DEFAULT 0, \"AllocatedQuota\" integer NOT NULL DEFAULT 0, \"SoldQty\" integer NOT NULL DEFAULT 0, \"ReservedQty\" integer NOT NULL DEFAULT 0)",
+            $"CREATE TABLE IF NOT EXISTS minipromo.\"StockReservations\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"ReservationId\" text NOT NULL DEFAULT '', \"SlotId\" integer NOT NULL DEFAULT 0, \"ItemId\" integer NOT NULL DEFAULT 0, \"SkuCode\" text NOT NULL DEFAULT '', \"CustomerPhone\" text NOT NULL DEFAULT '', \"Qty\" integer NOT NULL DEFAULT 1, \"VoucherCode\" text NULL, \"DiscountApplied\" numeric(18,2) NOT NULL DEFAULT 0, \"Status\" text NOT NULL DEFAULT 'Locked', \"OrderRef\" text NULL, \"ExpiresAt\" timestamp NOT NULL DEFAULT now(), \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
+            $"CREATE TABLE IF NOT EXISTS minipromo.\"Bundles\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"CampaignId\" integer NOT NULL DEFAULT 0, \"BundleCode\" text NOT NULL DEFAULT '', \"BundleName\" text NOT NULL DEFAULT '', \"RegularPriceTotal\" numeric(18,2) NOT NULL DEFAULT 0, \"BundlePrice\" numeric(18,2) NOT NULL DEFAULT 0, \"SkuSummary\" text NOT NULL DEFAULT '', \"StockQty\" integer NOT NULL DEFAULT 50, \"SoldQty\" integer NOT NULL DEFAULT 0, \"IsActive\" boolean NOT NULL DEFAULT true)",
+            $"CREATE TABLE IF NOT EXISTS minipromo.\"SerialBatches\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"CampaignId\" integer NOT NULL DEFAULT 0, \"BatchCode\" text NOT NULL DEFAULT '', \"BatchName\" text NOT NULL DEFAULT '', \"Prefix\" text NOT NULL DEFAULT 'SER', \"Channel\" text NOT NULL DEFAULT 'Tem cào QR', \"TotalCount\" integer NOT NULL DEFAULT 0, \"IssuedCount\" integer NOT NULL DEFAULT 0, \"ScannedCount\" integer NOT NULL DEFAULT 0, \"Status\" text NOT NULL DEFAULT 'Active', \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
+            $"CREATE TABLE IF NOT EXISTS minipromo.\"SerialCodes\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"BatchId\" integer NOT NULL DEFAULT 0, \"CampaignId\" integer NOT NULL DEFAULT 0, \"SerialNumber\" text NOT NULL DEFAULT '', \"Status\" text NOT NULL DEFAULT 'Generated', \"IssuedToPhone\" text NULL, \"IssuedAt\" timestamp NULL, \"ScannedAt\" timestamp NULL)",
+            $"CREATE TABLE IF NOT EXISTS minipromo.\"BudgetLedgers\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"CampaignId\" integer NOT NULL DEFAULT 0, \"CampaignCode\" text NOT NULL DEFAULT '', \"EntryType\" text NOT NULL DEFAULT 'Commit', \"RefCode\" text NOT NULL DEFAULT '', \"Amount\" numeric(18,2) NOT NULL DEFAULT 0, \"BalanceAfter\" numeric(18,2) NOT NULL DEFAULT 0, \"Note\" text NOT NULL DEFAULT '', \"CreatedBy\" text NOT NULL DEFAULT 'system', \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
+            $"CREATE TABLE IF NOT EXISTS minipromo.\"TradeDeptFilings\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"CampaignId\" integer NOT NULL DEFAULT 0, \"CampaignCode\" text NOT NULL DEFAULT '', \"FilingNo\" text NOT NULL DEFAULT '', \"AuthorityName\" text NOT NULL DEFAULT '', \"PromoForm\" text NOT NULL DEFAULT '', \"RegisteredAt\" timestamp NOT NULL DEFAULT now(), \"TotalPrizeValue\" numeric(18,2) NOT NULL DEFAULT 0, \"MaxDiscountPctApplied\" numeric(5,2) NOT NULL DEFAULT 30, \"IsConcentratedProgram\" boolean NOT NULL DEFAULT false, \"UnclaimedPrizeValue\" numeric(18,2) NOT NULL DEFAULT 0, \"StateDutyPayable50Pct\" numeric(18,2) NOT NULL DEFAULT 0, \"FilingStatus\" text NOT NULL DEFAULT 'ApprovedGov', \"ResultReportDueAt\" timestamp NOT NULL DEFAULT now(), \"Notes\" text NULL)",
+            $"CREATE TABLE IF NOT EXISTS minipromo.\"ClaimFulfillments\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"EntryId\" integer NOT NULL DEFAULT 0, \"CampaignId\" integer NOT NULL DEFAULT 0, \"CampaignCode\" text NOT NULL DEFAULT '', \"CustomerName\" text NOT NULL DEFAULT '', \"Phone\" text NOT NULL DEFAULT '', \"IdCardNo\" text NOT NULL DEFAULT '', \"TaxCode\" text NOT NULL DEFAULT '', \"PrizeName\" text NOT NULL DEFAULT '', \"PrizeValue\" numeric(18,2) NOT NULL DEFAULT 0, \"PitTaxAmount\" numeric(18,2) NOT NULL DEFAULT 0, \"NetPrizeValue\" numeric(18,2) NOT NULL DEFAULT 0, \"DeliveryStatus\" text NOT NULL DEFAULT 'PendingDocs', \"TrackingCode\" text NULL, \"DeliveredAt\" timestamp NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now())"
         };
         foreach (var t in tables) sql.Add($"ALTER TABLE minipromo.\"{t}\" ADD COLUMN IF NOT EXISTS \"OrgId\" uuid NOT NULL DEFAULT '{def}'");
-        foreach (var s in sql)
+        await ExecuteDdlListIgnoreErrorsAsync(db, sql, "MigratePostgresAsync");
+    }
+
+    private static async Task ExecuteDdlListIgnoreErrorsAsync(AppDbContext db, IEnumerable<string> statements, string label)
+    {
+        var conn = db.Database.GetDbConnection();
+        var weOpened = conn.State != System.Data.ConnectionState.Open;
+        if (weOpened) await conn.OpenAsync();
+        try
         {
-            try { await db.Database.ExecuteSqlRawAsync(s); }
-            catch (Exception ex) { Serilog.Log.Debug("MigratePostgresAsync skipped statement: {Msg}", ex.Message); }
+            foreach (var s in statements)
+            {
+                try
+                {
+                    await using var cmd = conn.CreateCommand();
+                    cmd.CommandText = s;
+                    await cmd.ExecuteNonQueryAsync();
+                }
+                catch (Exception ex)
+                {
+                    Serilog.Log.Debug("{Label} skipped statement: {Msg}", label, ex.Message);
+                }
+            }
+        }
+        finally
+        {
+            if (weOpened) await conn.CloseAsync();
+        }
+    }
+
+    public static async Task SeedWave23Async(AppDbContext db)
+    {
+        var orgId = TenantContext.DefaultOrgId;
+        var now = DateTime.UtcNow;
+        var camps = await db.Campaigns.IgnoreQueryFilters().ToDictionaryAsync(c => c.Code, StringComparer.OrdinalIgnoreCase);
+
+        if (!await db.PromotionRules.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            var tetId = camps.GetValueOrDefault("TET2026")?.Id ?? 1;
+            var ttId = camps.GetValueOrDefault("TIKTOK-1212")?.Id ?? tetId;
+            var b2bId = camps.GetValueOrDefault("B2B-CUOINAM")?.Id ?? tetId;
+            db.PromotionRules.AddRange(
+                new PromotionRule { OrgId = orgId, CampaignId = tetId, RuleCode = "PR-VIP-10", RuleName = "Giảm thêm 10% đơn >= 1.5Tr (Stackable)", TriggerType = "CartTotal", MinOrderAmount = 1_500_000m, MinQty = 1, TargetTier = "VIP", DiscountType = VoucherDiscountType.Percent, DiscountPercent = 10m, MaxDiscountAmount = 300_000m, StackingGroup = "CART_RULE", StackingPolicy = "Stackable", Priority = 90, IsConcentratedPromo = false, IsActive = true },
+                new PromotionRule { OrgId = orgId, CampaignId = ttId, RuleCode = "PR-LIVE-80K", RuleName = "Trợ giá Livestream Flash Sale 80K (Exclusive)", TriggerType = "Channel", MinOrderAmount = 500_000m, MinQty = 1, DiscountType = VoucherDiscountType.FixedAmount, DiscountValue = 80_000m, StackingGroup = "FLASH_SALE", StackingPolicy = "Exclusive", Priority = 110, IsConcentratedPromo = false, IsActive = true },
+                new PromotionRule { OrgId = orgId, CampaignId = b2bId, RuleCode = "PR-B2B-MOQ20", RuleName = "Chiết khấu B2B mua lô >= 20 SP (Giảm 15%)", TriggerType = "ProductQty", MinOrderAmount = 5_000_000m, MinQty = 20, TargetTier = "B2B", DiscountType = VoucherDiscountType.Percent, DiscountPercent = 15m, MaxDiscountAmount = 5_000_000m, StackingGroup = "B2B_TIER", StackingPolicy = "Stackable", Priority = 95, IsConcentratedPromo = false, IsActive = true }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.StackingMatrices.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            db.StackingMatrices.AddRange(
+                new StackingMatrix { OrgId = orgId, MatrixCode = "STK-VCH-CART", PrimaryGroup = "VOUCHER", SecondaryGroup = "CART_RULE", Compatibility = "Allowed", Reason = "Cho phép cộng dồn Voucher với Quy tắc Giỏ hàng (tối đa 50% NĐ 81)", IsActive = true },
+                new StackingMatrix { OrgId = orgId, MatrixCode = "STK-FLASH-VCH", PrimaryGroup = "FLASH_SALE", SecondaryGroup = "VOUCHER", Compatibility = "Blocked", Reason = "Giá Flash Sale đã trợ giá sâu — không cho chồng thêm Voucher sàn", IsActive = true },
+                new StackingMatrix { OrgId = orgId, MatrixCode = "STK-BUNDLE-CART", PrimaryGroup = "BUNDLE", SecondaryGroup = "CART_RULE", Compatibility = "ExclusiveBestWins", Reason = "Combo Bundle và Giảm giỏ hàng chọn phương án lợi nhất cho khách", IsActive = true }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.FlashSaleSlots.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            var ttId = camps.GetValueOrDefault("TIKTOK-1212")?.Id ?? 1;
+            var slot1 = new FlashSaleSlot { OrgId = orgId, CampaignId = ttId, SlotCode = "FS-1212-12H", SlotName = "Khung giờ vàng 12:00 Livestream TikTok", StartAt = now.AddHours(-2), EndAt = now.AddHours(10), MaxOrderQtyPerUser = 2, Status = "Active" };
+            var slot2 = new FlashSaleSlot { OrgId = orgId, CampaignId = ttId, SlotCode = "FS-1212-20H", SlotName = "Khung giờ vàng 20:00 Siêu Sale Tối", StartAt = now.AddHours(4), EndAt = now.AddHours(18), MaxOrderQtyPerUser = 3, Status = "Scheduled" };
+            db.FlashSaleSlots.AddRange(slot1, slot2);
+            await db.SaveChangesAsync();
+
+            var item1 = new FlashSaleItem { OrgId = orgId, SlotId = slot1.Id, SkuCode = "DEN-MAN-HINH-PRO", SkuName = "Đèn Treo Màn Hình LED Chống Chói Pro", OriginalPrice = 790_000m, FlashPrice = 599_000m, AllocatedQuota = 50, SoldQty = 32, ReservedQty = 3 };
+            var item2 = new FlashSaleItem { OrgId = orgId, SlotId = slot1.Id, SkuCode = "HUB-USBC-8IN1", SkuName = "Hub Chuyển Đổi USB-C 8-in-1 4K", OriginalPrice = 569_000m, FlashPrice = 449_000m, AllocatedQuota = 80, SoldQty = 61, ReservedQty = 2 };
+            var item3 = new FlashSaleItem { OrgId = orgId, SlotId = slot2.Id, SkuCode = "GIA-DO-DUAL-ARM", SkuName = "Giá Đỡ Màn Hình Khí Nén Dual Arm", OriginalPrice = 1_240_000m, FlashPrice = 949_000m, AllocatedQuota = 30, SoldQty = 0, ReservedQty = 0 };
+            db.FlashSaleItems.AddRange(item1, item2, item3);
+            await db.SaveChangesAsync();
+
+            db.StockReservations.AddRange(
+                new StockReservation { OrgId = orgId, ReservationId = "RSV-2026-001", SlotId = slot1.Id, ItemId = item1.Id, SkuCode = "DEN-MAN-HINH-PRO", CustomerPhone = "0901234567", Qty = 2, VoucherCode = "TT12-VCH-002", DiscountApplied = 50_000m, Status = "Committed", OrderRef = "ORD-TT-9901", ExpiresAt = now.AddMinutes(15), CreatedAt = now.AddHours(-1) },
+                new StockReservation { OrgId = orgId, ReservationId = "RSV-2026-002", SlotId = slot1.Id, ItemId = item2.Id, SkuCode = "HUB-USBC-8IN1", CustomerPhone = "0912888999", Qty = 2, DiscountApplied = 0m, Status = "Locked", OrderRef = "ORD-TT-9942", ExpiresAt = now.AddMinutes(12), CreatedAt = now.AddMinutes(-3) }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.Bundles.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            var tetId = camps.GetValueOrDefault("TET2026")?.Id ?? 1;
+            db.Bundles.AddRange(
+                new Bundle { OrgId = orgId, CampaignId = tetId, BundleCode = "BND-WORKDESK-PRO", BundleName = "Combo Góc Làm Việc Pro (Đèn LED + Hub 8in1)", RegularPriceTotal = 1_359_000m, BundlePrice = 1_090_000m, SkuSummary = "1x DEN-MAN-HINH-PRO + 1x HUB-USBC-8IN1", StockQty = 100, SoldQty = 38, IsActive = true },
+                new Bundle { OrgId = orgId, CampaignId = tetId, BundleCode = "BND-AUTO-CARE", BundleName = "Combo Chăm Sóc Xe Toàn Diện", RegularPriceTotal = 2_890_000m, BundlePrice = 2_290_000m, SkuSummary = "1x Camera 4K + 1x Bộ bơm lốp mini", StockQty = 60, SoldQty = 19, IsActive = true }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.SerialBatches.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            var tetId = camps.GetValueOrDefault("TET2026")?.Id ?? 1;
+            var sb = new SerialBatch { OrgId = orgId, CampaignId = tetId, BatchCode = "SER-TET-2026", BatchName = "Lô Tem Cào Chống Giả Tết 2026 (Lô #1)", Prefix = "TET26", Channel = "Tem cào QR bao bì", TotalCount = 10, IssuedCount = 6, ScannedCount = 3, Status = "Active" };
+            db.SerialBatches.Add(sb);
+            await db.SaveChangesAsync();
+
+            for (var i = 1; i <= 5; i++)
+            {
+                db.SerialCodes.Add(new SerialCode
+                {
+                    OrgId = orgId,
+                    BatchId = sb.Id,
+                    CampaignId = tetId,
+                    SerialNumber = $"TET26-SN-{i:0000}",
+                    Status = i <= 2 ? "Scanned" : i <= 4 ? "Issued" : "Generated",
+                    IssuedToPhone = i <= 4 ? $"090800010{i}" : null,
+                    IssuedAt = i <= 4 ? now.AddDays(-2) : null,
+                    ScannedAt = i <= 2 ? now.AddDays(-1) : null
+                });
+            }
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.BudgetLedgers.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            var tetId = camps.GetValueOrDefault("TET2026")?.Id ?? 1;
+            var ttId = camps.GetValueOrDefault("TIKTOK-1212")?.Id ?? tetId;
+            var flashId = camps.GetValueOrDefault("FLASH-ZERO-CAP")?.Id ?? tetId;
+            db.BudgetLedgers.AddRange(
+                new BudgetLedger { OrgId = orgId, CampaignId = tetId, CampaignCode = "TET2026", EntryType = "Commit", RefCode = "PRZ-PHONE-01", Amount = 8_000_000m, BalanceAfter = 91_800_000m, Note = "Trao Giải Nhì Điện thoại cho khách Nguyễn Minh Quân", CreatedBy = "promo-worker", CreatedAt = now.AddDays(-2) },
+                new BudgetLedger { OrgId = orgId, CampaignId = ttId, CampaignCode = "TIKTOK-1212", EntryType = "Reserve", RefCode = "RSV-2026-002", Amount = 240_000m, BalanceAfter = 54_760_000m, Note = "Tạm giữ ngân sách trợ giá đơn Flash Sale ORD-TT-9942 (TTL 15m)", CreatedBy = "checkout-lock", CreatedAt = now.AddMinutes(-3) },
+                new BudgetLedger { OrgId = orgId, CampaignId = flashId, CampaignCode = "FLASH-ZERO-CAP", EntryType = "FreezeAlert", RefCode = "AUTO-PAUSE", Amount = 5_000_000m, BalanceAfter = 0m, Note = "Chạm 100% BudgetCap 5,000,000đ -> tự động Paused bảo vệ ngân sách", CreatedBy = "budget-guard", CreatedAt = now.AddDays(-1) }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.TradeDeptFilings.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            var tetId = camps.GetValueOrDefault("TET2026")?.Id ?? 1;
+            var b2bId = camps.GetValueOrDefault("B2B-CUOINAM")?.Id ?? tetId;
+            var srId = camps.GetValueOrDefault("SHOWROOM-VIP")?.Id ?? tetId;
+            db.TradeDeptFilings.AddRange(
+                new TradeDeptFiling { OrgId = orgId, CampaignId = tetId, CampaignCode = "TET2026", FilingNo = "81/SCT-QLTM-2026-0192", AuthorityName = "Sở Công Thương TP.HCM", PromoForm = "Chương trình mang tính may rủi (Quay số QR >= 100Tr)", RegisteredAt = now.AddDays(-14), TotalPrizeValue = 90_000_000m, MaxDiscountPctApplied = 35m, IsConcentratedProgram = false, UnclaimedPrizeValue = 0m, StateDutyPayable50Pct = 0m, FilingStatus = "ApprovedGov", ResultReportDueAt = now.AddDays(30), Notes = "Đã xác nhận văn bản chấp thuận trước khi kích hoạt chiến dịch" },
+                new TradeDeptFiling { OrgId = orgId, CampaignId = b2bId, CampaignCode = "B2B-CUOINAM", FilingNo = "128/BCT-XTTM-2026-0881", AuthorityName = "Cục Xúc tiến Thương mại (Bộ Công Thương)", PromoForm = "Khuyến mãi Tập trung Quốc gia (Mức giảm tối đa > 50%)", RegisteredAt = now.AddDays(-25), TotalPrizeValue = 280_000_000m, MaxDiscountPctApplied = 65m, IsConcentratedProgram = true, UnclaimedPrizeValue = 18_000_000m, StateDutyPayable50Pct = 9_000_000m, FilingStatus = "Submitted", ResultReportDueAt = now.AddDays(20), Notes = "Dự phòng nộp 50% NSNN đối với phần giải thưởng không có người trúng" },
+                new TradeDeptFiling { OrgId = orgId, CampaignId = srId, CampaignCode = "SHOWROOM-VIP", FilingNo = "81/SCT-HN-2026-0445", AuthorityName = "Sở Công Thương TP. Hà Nội", PromoForm = "Vòng quay may mắn tại Showroom", RegisteredAt = now.AddDays(-12), TotalPrizeValue = 135_000_000m, MaxDiscountPctApplied = 25m, IsConcentratedProgram = false, UnclaimedPrizeValue = 0m, StateDutyPayable50Pct = 0m, FilingStatus = "ApprovedGov", ResultReportDueAt = now.AddDays(38), Notes = "Tuân thủ NĐ 81/2018 và NĐ 128/2024" }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.ClaimFulfillments.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            var tetId = camps.GetValueOrDefault("TET2026")?.Id ?? 1;
+            var b2bId = camps.GetValueOrDefault("B2B-CUOINAM")?.Id ?? tetId;
+            db.ClaimFulfillments.AddRange(
+                new ClaimFulfillment { OrgId = orgId, EntryId = 1, CampaignId = b2bId, CampaignCode = "B2B-CUOINAM", CustomerName = "Công ty TNHH Gia Dụng Hoàng Long", Phone = "0903555888", IdCardNo = "079088001234", TaxCode = "0312998877", PrizeName = "Tủ mát trưng bày điểm bán", PrizeValue = 18_000_000m, PitTaxAmount = 800_000m, NetPrizeValue = 17_200_000m, DeliveryStatus = "TaxWithheld", TrackingCode = "GHTK-882910" },
+                new ClaimFulfillment { OrgId = orgId, EntryId = 2, CampaignId = tetId, CampaignCode = "TET2026", CustomerName = "Nguyễn Minh Quân", Phone = "0909111222", IdCardNo = "001092005566", TaxCode = "8001122334", PrizeName = "Điện thoại", PrizeValue = 8_000_000m, PitTaxAmount = 0m, NetPrizeValue = 8_000_000m, DeliveryStatus = "Delivered", TrackingCode = "VTP-2026-119", DeliveredAt = now.AddDays(-1) }
+            );
+            await db.SaveChangesAsync();
         }
     }
 }

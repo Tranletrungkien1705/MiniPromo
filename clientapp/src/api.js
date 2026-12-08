@@ -109,6 +109,49 @@ export const api = {
 
   // Reports & Exports & QR
   promoBi: () => req('/reports/promo-bi'),
+  deepBi: () => req('/reports/promo-bi-deep'),
+  budgetLedgers: (p) => req(`/budget-ledgers${qs(p)}`),
+  exportBudgetXlsx: () => downloadBlob('/export/promo.xlsx', 'minipromo-budget-ledger.xlsx').catch(() => downloadBlob('/budget-ledgers/export.xlsx', 'minipromo-budget-ledger.xlsx')),
+  exportBudgetLedgersXlsx: () => downloadBlob('/budget-ledgers/export.xlsx', 'minipromo-budget-ledger.xlsx'),
+  exportBudgetLedgersPdf: () => downloadBlob('/budget-ledgers/export.pdf', 'minipromo-budget-ledger.pdf'),
+
+  // Wave 2-3: Rules, Stacking Matrix & Cart Evaluate
+  rules: (p) => req(`/rules${qs(p)}`),
+  upsertRule: (b) => req('/rules', { method: 'POST', body: b }),
+  deleteRule: (id) => req(`/rules/${id}`, { method: 'DELETE' }),
+  stackingMatrix: () => req('/stacking-matrix'),
+  upsertStackingMatrix: (b) => req('/stacking-matrix', { method: 'POST', body: b }),
+  deleteStackingMatrix: (id) => req(`/stacking-matrix/${id}`, { method: 'DELETE' }),
+  evaluateCart: (b) => req('/cart/evaluate', { method: 'POST', body: b }),
+  exportRulesXlsx: () => downloadBlob('/rules/export.xlsx', 'minipromo-rules.xlsx'),
+  exportRulesPdf: () => downloadBlob('/rules/export.pdf', 'minipromo-rules.pdf'),
+
+  // Wave 2-3: Flash Sales, Stock Lock, Bundles & Serial Batches
+  flashSales: () => req('/flash-sales'),
+  createFlashSale: (b) => req('/flash-sales', { method: 'POST', body: b }),
+  addFlashSaleItem: (slotId, b) => req(`/flash-sales/${slotId}/items`, { method: 'POST', body: b }),
+  reserveFlashSale: (b) => req('/checkout/reserve', { method: 'POST', body: b }),
+  commitReservation: (b) => req('/checkout/commit', { method: 'POST', body: b }),
+  voidReservation: (b) => req('/checkout/void', { method: 'POST', body: b }),
+  bundles: (p) => req(`/bundles${qs(p)}`),
+  upsertBundle: (b) => req('/bundles', { method: 'POST', body: b }),
+  deleteBundle: (id) => req(`/bundles/${id}`, { method: 'DELETE' }),
+  serialBatches: (p) => req(`/serial-batches${qs(p)}`),
+  createSerialBatch: (b) => req('/serial-batches', { method: 'POST', body: b }),
+  issueSerial: (batchId, b) => req(`/serial-batches/${batchId}/issue`, { method: 'POST', body: b || {} }),
+  exportFlashSalesXlsx: () => downloadBlob('/flash-sales/export.xlsx', 'minipromo-flashsales.xlsx'),
+  exportFlashSalesPdf: () => downloadBlob('/flash-sales/export.pdf', 'minipromo-flashsales.pdf'),
+
+  // Wave 2-3: Legal Decree 81 & PIT 10% Claims
+  tradeFilings: (p) => req(`/trade-filings${qs(p)}`),
+  upsertFiling: (b) => req('/trade-filings', { method: 'POST', body: b }),
+  deleteFiling: (id) => req(`/trade-filings/${id}`, { method: 'DELETE' }),
+  claims: (p) => req(`/claims${qs(p)}`),
+  createClaim: (b) => req('/claims', { method: 'POST', body: b }),
+  withholdTax: (id, b) => req(`/claims/${id}/withhold-tax`, { method: 'POST', body: b || {} }),
+  exportFilingsXlsx: () => downloadBlob('/trade-filings/export.xlsx', 'minipromo-nd81.xlsx'),
+  exportFilingsPdf: () => downloadBlob('/trade-filings/export.pdf', 'minipromo-nd81.pdf'),
+
   qrSvgUrl: (text) => `${base}/public/qr.svg?text=${encodeURIComponent(text || 'MINIPROMO')}`,
   exportPromoXlsx: () => downloadBlob('/export/promo.xlsx', 'khuyen-mai-voucher.xlsx'),
   exportPromoPdf: () => downloadBlob('/export/promo.pdf', 'bao-cao-khuyen-mai.pdf'),

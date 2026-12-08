@@ -204,25 +204,41 @@ function RuleModal({ initial, onClose, onSaved }) {
 
 export function PromoBi() {
   const [bi, setBi] = useState(null)
+  const [deep, setDeep] = useState(null)
+  const [ledger, setLedger] = useState({ items: [], totalCount: 0, page: 1, pageSize: 15, totalPages: 1 })
   const [err, setErr] = useState('')
-  useEffect(() => { api.promoBi().then(r => setBi(r.data)).catch(e => setErr(e.message)) }, [])
+
+  const loadLedgers = async (p = 1, ps = 15) => {
+    try {
+      const r = await api.budgetLedgers({ page: p, pageSize: ps })
+      setLedger(r.data)
+    } catch { /* ignore */ }
+  }
+
+  useEffect(() => {
+    Promise.all([api.promoBi(), api.deepBi().catch(() => ({ data: null }))])
+      .then(([r, d]) => { setBi(r.data); setDeep(d?.data) })
+      .catch(e => setErr(e.message))
+    loadLedgers(1, 15)
+  }, [])
 
   if (err) return <Flash msg={{ ok: false, text: err }} />
-  if (!bi) return <div className="card muted">Đang tổng hợp báo cáo ROI & Redemption BI…</div>
+  if (!bi) return <div className="card muted">Đang tổng hợp báo cáo ROI &amp; Redemption BI…</div>
 
   const s = bi.summary
   const maxGmv = Math.max(1, ...(bi.campaignRoi || []).map(c => c.estimatedGmv))
+  const fn = deep?.funnel
 
   return (
     <>
       <div className="kpi-grid">
         <div className="kpi">
-          <div className="kpi-top"><span className="kpi-label">Ngân sách đã chi & Burn-rate</span><div className="kpi-icon"><Icon name="bar" size={17} /></div></div>
+          <div className="kpi-top"><span className="kpi-label">Ngân sách đã chi &amp; Burn-rate</span><div className="kpi-icon"><Icon name="bar" size={17} /></div></div>
           <div className="kpi-val" style={{ fontSize: 19 }}>{fmtMoney(s.totalBudgetUsed)}</div>
           <div className="kpi-sub"><span>Burn-rate: <strong>{s.burnRatePct}%</strong> / {fmtMoney(s.totalBudgetCap)}</span></div>
         </div>
         <div className="kpi">
-          <div className="kpi-top"><span className="kpi-label">GMV Gia tăng & Hệ số ROI</span><div className="kpi-icon"><Icon name="award" size={17} /></div></div>
+          <div className="kpi-top"><span className="kpi-label">GMV Gia tăng &amp; Hệ số ROI</span><div className="kpi-icon"><Icon name="award" size={17} /></div></div>
           <div className="kpi-val" style={{ color: 'var(--ok)', fontSize: 19 }}>{fmtMoney(s.estimatedGmv)}</div>
           <div className="kpi-sub"><span>ROI: <strong style={{ color: 'var(--ok)' }}>{s.netRoiMultiplier}x</strong> (+{s.netRoiPct}%)</span></div>
         </div>
@@ -237,6 +253,22 @@ export function PromoBi() {
           <div className="kpi-sub"><span>Chặn được {s.blockedFraudCount} lượt gian lận</span></div>
         </div>
       </div>
+
+      {fn && (
+        <div className="card">
+          <div className="card-header">
+            <h2 className="card-title">Phễu Chuyển đổi Voucher, Tem Serial &amp; Flash Sale Sell-through</h2>
+            <span className="badge primary">Sell-through Flash Sale: {fn.flashSaleSellThroughPct}%</span>
+          </div>
+          <div className="dl">
+            <div className="dl-item"><span className="k">Voucher đã phát hành</span><span className="v tnum">{fn.voucherGenerated}</span></div>
+            <div className="dl-item"><span className="k">Voucher khả dụng</span><span className="v tnum">{fn.voucherUnused}</span></div>
+            <div className="dl-item"><span className="k">Voucher đã đổi (Redeemed)</span><span className="v tnum" style={{ color: 'var(--ok)' }}>{fn.voucherRedeemed}</span></div>
+            <div className="dl-item"><span className="k">Thu hồi (Voided)</span><span className="v tnum">{fn.voucherVoided}</span></div>
+            <div className="dl-item"><span className="k">Serial QR đã phát / quét</span><span className="v tnum">{fn.serialIssued} / {fn.serialScanned}</span></div>
+          </div>
+        </div>
+      )}
 
       <div className="charts-grid">
         <div className="card">
@@ -287,7 +319,7 @@ export function PromoBi() {
 
       <div className="card">
         <div className="card-header">
-          <h2 className="card-title">Bảng phân tích ROI, Burn-rate & Redemption chi tiết từng Chiến dịch</h2>
+          <h2 className="card-title">Bảng phân tích ROI, Burn-rate &amp; Redemption chi tiết từng Chiến dịch</h2>
           <span className="muted">GMV / Tổng chi phí KM (Giải thưởng + Voucher đã đổi)</span>
         </div>
         <div className="table-wrap">
@@ -310,6 +342,35 @@ export function PromoBi() {
             </tbody>
           </table>
         </div>
+      </div>
+
+      <div className="card">
+        <div className="card-header">
+          <h2 className="card-title">Sổ cái Ngân sách Khuyến mãi (Budget Burn Ledger · {ledger.totalCount})</h2>
+          <div className="row" style={{ gap: 6 }}>
+            <button type="button" className="btn ghost xs" onClick={() => api.exportBudgetLedgersXlsx().catch(e => alert(e.message))}><Icon name="excel" size={13} /> Xuất Excel (.xlsx)</button>
+            <button type="button" className="btn ghost xs" onClick={() => api.exportBudgetLedgersPdf().catch(e => alert(e.message))}><Icon name="pdf" size={13} /> In / Tải PDF</button>
+          </div>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Thời điểm</th><th>Chiến dịch</th><th>Loại bút toán</th><th>Tham chiếu</th><th className="right">Số tiền</th><th className="right">Số dư còn</th><th>Diễn giải</th></tr></thead>
+            <tbody>
+              {(ledger.items || []).map(l => (
+                <tr key={l.id}>
+                  <td className="tnum muted">{fmtDateTime(l.createdAt)}</td>
+                  <td className="mono"><strong>{l.campaignCode}</strong></td>
+                  <td><Badge text={l.entryType} css={l.entryType === 'FreezeAlert' ? 'danger' : l.entryType === 'Reserve' ? 'warning' : l.entryType === 'Refund' ? 'info' : 'success'} /></td>
+                  <td className="mono">{l.refCode}</td>
+                  <td className="right tnum">{fmtMoney(l.amount)}</td>
+                  <td className="right tnum">{fmtMoney(l.balanceAfter)}</td>
+                  <td>{l.note}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <Pager page={ledger.page} pageSize={ledger.pageSize} totalCount={ledger.totalCount} totalPages={ledger.totalPages} onPage={p => loadLedgers(p, ledger.pageSize)} onPageSize={ps => loadLedgers(1, ps)} />
       </div>
     </>
   )

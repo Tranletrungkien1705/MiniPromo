@@ -52,10 +52,14 @@ public class Campaign : IOrgOwned
     public string? PauseReason { get; set; }
     public int LoseWeight { get; set; } = 100;           // Trọng số "không trúng" trong vòng quay
     public decimal BudgetCap { get; set; } = 0;          // Trần ngân sách giải thưởng (0 = không giới hạn)
+    public decimal BudgetReserved { get; set; } = 0;     // Ngân sách đang tạm giữ
     public decimal BudgetUsed { get; set; } = 0;         // Ngân sách đã tiêu thụ thực tế (Giải + Voucher)
+    public decimal BudgetRefunded { get; set; } = 0;     // Ngân sách hoàn lại do hủy đơn/hết TTL
     public decimal EstimatedGmv { get; set; } = 0;       // GMV gia tăng phục vụ BI ROI
     public string StackingGroup { get; set; } = "DEFAULT";
     public int Priority { get; set; } = 100;
+    public string? TradeDeptNotificationNo { get; set; } // Số thông báo / đăng ký Sở Công Thương (NĐ 81)
+    public bool IsConcentratedPromo { get; set; }        // Chương trình KM tập trung được giảm > 50% (NĐ 128/2024)
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public List<Prize> Prizes { get; set; } = new();
@@ -185,5 +189,188 @@ public class BlockedEntry : IOrgOwned
     public string ActionTaken { get; set; } = "Blocked";
     public string Reason { get; set; } = "";
     public decimal EstimatedSavedValue { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class PromotionRule : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public int CampaignId { get; set; }
+    public string RuleCode { get; set; } = "";
+    public string RuleName { get; set; } = "";
+    public string TriggerType { get; set; } = "CartTotal"; // CartTotal | ProductQty | CustomerTier | Channel
+    public decimal MinOrderAmount { get; set; }
+    public int MinQty { get; set; } = 1;
+    public string? TargetTier { get; set; }
+    public VoucherDiscountType DiscountType { get; set; } = VoucherDiscountType.Percent;
+    public decimal DiscountValue { get; set; }
+    public decimal DiscountPercent { get; set; }
+    public decimal MaxDiscountAmount { get; set; }
+    public string StackingGroup { get; set; } = "CART_RULE";
+    public string StackingPolicy { get; set; } = "Stackable"; // Stackable | Exclusive
+    public int Priority { get; set; } = 100;
+    public bool IsConcentratedPromo { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class StackingMatrix : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string MatrixCode { get; set; } = "";
+    public string PrimaryGroup { get; set; } = "VOUCHER";
+    public string SecondaryGroup { get; set; } = "FLASH_SALE";
+    public string Compatibility { get; set; } = "Blocked"; // Allowed | Blocked | ExclusiveBestWins
+    public string Reason { get; set; } = "";
+    public bool IsActive { get; set; } = true;
+}
+
+public class FlashSaleSlot : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public int CampaignId { get; set; }
+    public string SlotCode { get; set; } = "";
+    public string SlotName { get; set; } = "";
+    public DateTime StartAt { get; set; } = DateTime.UtcNow.AddHours(-1);
+    public DateTime EndAt { get; set; } = DateTime.UtcNow.AddHours(12);
+    public int MaxOrderQtyPerUser { get; set; } = 2;
+    public string Status { get; set; } = "Active"; // Scheduled | Active | Ended | Cancelled
+    public List<FlashSaleItem> Items { get; set; } = new();
+}
+
+public class FlashSaleItem : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public int SlotId { get; set; }
+    public FlashSaleSlot? Slot { get; set; }
+    public string SkuCode { get; set; } = "";
+    public string SkuName { get; set; } = "";
+    public decimal OriginalPrice { get; set; }
+    public decimal FlashPrice { get; set; }
+    public int AllocatedQuota { get; set; }
+    public int SoldQty { get; set; }
+    public int ReservedQty { get; set; }
+    public int RemainingQty => Math.Max(0, AllocatedQuota - SoldQty - ReservedQty);
+}
+
+public class StockReservation : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string ReservationId { get; set; } = "";
+    public int SlotId { get; set; }
+    public int ItemId { get; set; }
+    public string SkuCode { get; set; } = "";
+    public string CustomerPhone { get; set; } = "";
+    public int Qty { get; set; } = 1;
+    public string? VoucherCode { get; set; }
+    public decimal DiscountApplied { get; set; }
+    public string Status { get; set; } = "Locked"; // Locked | Committed | Released | Expired
+    public string? OrderRef { get; set; }
+    public DateTime ExpiresAt { get; set; } = DateTime.UtcNow.AddMinutes(15);
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class Bundle : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public int CampaignId { get; set; }
+    public string BundleCode { get; set; } = "";
+    public string BundleName { get; set; } = "";
+    public decimal RegularPriceTotal { get; set; }
+    public decimal BundlePrice { get; set; }
+    public string SkuSummary { get; set; } = "";
+    public int StockQty { get; set; } = 50;
+    public int SoldQty { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+public class SerialBatch : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public int CampaignId { get; set; }
+    public string BatchCode { get; set; } = "";
+    public string BatchName { get; set; } = "";
+    public string Prefix { get; set; } = "SER";
+    public string Channel { get; set; } = "Tem cào QR";
+    public int TotalCount { get; set; }
+    public int IssuedCount { get; set; }
+    public int ScannedCount { get; set; }
+    public string Status { get; set; } = "Active";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class SerialCode : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public int BatchId { get; set; }
+    public int CampaignId { get; set; }
+    public string SerialNumber { get; set; } = "";
+    public string Status { get; set; } = "Generated"; // Generated | Issued | Scanned | Voided
+    public string? IssuedToPhone { get; set; }
+    public DateTime? IssuedAt { get; set; }
+    public DateTime? ScannedAt { get; set; }
+}
+
+public class BudgetLedger : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public int CampaignId { get; set; }
+    public string CampaignCode { get; set; } = "";
+    public string EntryType { get; set; } = "Commit"; // Reserve | Commit | Refund | FreezeAlert
+    public string RefCode { get; set; } = "";
+    public decimal Amount { get; set; }
+    public decimal BalanceAfter { get; set; }
+    public string Note { get; set; } = "";
+    public string CreatedBy { get; set; } = "system";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class TradeDeptFiling : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public int CampaignId { get; set; }
+    public string CampaignCode { get; set; } = "";
+    public string FilingNo { get; set; } = "";
+    public string AuthorityName { get; set; } = "Sở Công Thương TP.HCM";
+    public string PromoForm { get; set; } = "Quay số may mắn (>= 100 triệu đ)";
+    public DateTime RegisteredAt { get; set; } = DateTime.UtcNow;
+    public decimal TotalPrizeValue { get; set; }
+    public decimal MaxDiscountPctApplied { get; set; } = 30m;
+    public bool IsConcentratedProgram { get; set; }
+    public decimal UnclaimedPrizeValue { get; set; }
+    public decimal StateDutyPayable50Pct { get; set; }
+    public string FilingStatus { get; set; } = "ApprovedGov"; // Draft | Submitted | ApprovedGov | Settled
+    public DateTime ResultReportDueAt { get; set; } = DateTime.UtcNow.AddDays(45);
+    public string? Notes { get; set; }
+}
+
+public class ClaimFulfillment : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public int EntryId { get; set; }
+    public int CampaignId { get; set; }
+    public string CampaignCode { get; set; } = "";
+    public string CustomerName { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public string IdCardNo { get; set; } = "";
+    public string TaxCode { get; set; } = "";
+    public string PrizeName { get; set; } = "";
+    public decimal PrizeValue { get; set; }
+    public decimal PitTaxAmount { get; set; } // 10% thuế TNCN phần vượt 10,000,000đ
+    public decimal NetPrizeValue { get; set; }
+    public string DeliveryStatus { get; set; } = "PendingDocs"; // PendingDocs | TaxWithheld | Delivered | StateForfeited
+    public string? TrackingCode { get; set; }
+    public DateTime? DeliveredAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
