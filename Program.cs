@@ -37,7 +37,7 @@ builder.Services.AddScoped<IPromoExportService, PromoExportService>();
 builder.Services.AddSingleton<StartupSeedState>();
 builder.Services.AddHttpClient();
 var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com";
-var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? "service-secret-demo";
+var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? string.Empty;
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
 {
     o.Authority = ssoAuthority;
@@ -61,7 +61,38 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
         }
     };
 });
-builder.Services.AddAuthorization();
+static bool IsAnonymousAllowedPath(PathString p)
+{
+    if (!p.StartsWithSegments("/api")) return true; // static, SPA fallback, /health, /healthz, SSO pages
+    return p.StartsWithSegments("/api/auth")
+        || p.StartsWithSegments("/api/v1/auth")
+        || p.StartsWithSegments("/api/v1/consent")
+        || p.StartsWithSegments("/api/v1/copilot");
+}
+static HttpContext? ResolveHttp(object? resource) => resource switch
+{
+    HttpContext h => h,
+    Microsoft.AspNetCore.Mvc.Filters.FilterContext f => f.HttpContext,
+    _ => null
+};
+var authPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+    .RequireAssertion(ac =>
+    {
+        if (ac.User.Identity?.IsAuthenticated == true) return true;
+        var http = ResolveHttp(ac.Resource);
+        return http != null && IsAnonymousAllowedPath(http.Request.Path);
+    })
+    .Build();
+builder.Services.AddAuthorization(o => o.FallbackPolicy = authPolicy);
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
+    .SetIsOriginAllowed(origin =>
+    {
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out var u)) return false;
+        var h = u.Host.ToLowerInvariant();
+        if (h == "localhost" || h == "127.0.0.1") return true;
+        return u.Scheme == Uri.UriSchemeHttps && h.EndsWith(".onrender.com");
+    })
+    .AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
     o.ForwardedHeaders = ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
@@ -69,7 +100,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
     o.KnownProxies.Clear();
 });
 builder.Services.AddFleetObs();
-builder.Services.AddControllers();
+builder.Services.AddControllers(o => o.Filters.Add(new Microsoft.AspNetCore.Mvc.Authorization.AuthorizeFilter(authPolicy)));
 builder.Services.AddVinaCorePlatform(opts =>
 {
     opts.ConnectionString = ResolveConn(builder.Configuration);
@@ -170,8 +201,8 @@ else
 
 app.UseFleetObs();
 FleetObs.ReportLicense(ssoAuthority, "minipromo");
+app.UseCors();
 app.UseAuthentication();
-app.UseAuthorization();
 
 app.Use(async (ctx, next) =>
 {
@@ -179,6 +210,38 @@ app.Use(async (ctx, next) =>
         await seedState.WaitReadyAsync(ctx.RequestAborted);
     await next();
 });
+
+// X-Api-Key hợp lệ (header) khớp Org trong DB => principal đã xác thực + gán tenant.
+// Cookie chỉ dùng để chọn tenant, KHÔNG cấp quyền truy cập.
+app.Use(async (ctx, next) =>
+{
+    var headerKey = ctx.Request.Headers["X-Api-Key"].FirstOrDefault();
+    var key = headerKey;
+    if (string.IsNullOrWhiteSpace(key)) ctx.Request.Cookies.TryGetValue(TenantContext.CookieName, out key);
+    if (!string.IsNullOrWhiteSpace(key))
+    {
+        using var lookup = app.Services.CreateScope();
+        var ldb = lookup.ServiceProvider.GetRequiredService<AppDbContext>();
+        var org = await ldb.Orgs.FirstOrDefaultAsync(o => o.ApiKey == key && o.IsActive);
+        if (org != null)
+        {
+            ctx.RequestServices.GetRequiredService<ITenantContext>().OrgId = org.Id;
+            if (!string.IsNullOrWhiteSpace(headerKey) && ctx.User.Identity?.IsAuthenticated != true)
+            {
+                var id = new ClaimsIdentity(
+                [
+                    new Claim("sub", $"org-{org.Code.ToLowerInvariant()}"),
+                    new Claim("name", org.Name ?? org.Code),
+                    new Claim("tenant", org.Id.ToString())
+                ], "ApiKey", "name", "role");
+                ctx.User = new ClaimsPrincipal(id);
+            }
+        }
+    }
+    await next();
+});
+
+app.UseAuthorization();
 
 app.MapGet("/api/whoami", (ClaimsPrincipal u) => Results.Ok(new
 {
@@ -196,22 +259,9 @@ app.MapVinaSsoAuthEndpoints(o =>
     o.LegacyPasswordClientSecret = ssoClientSecret;
 });
 
-app.Use(async (ctx, next) =>
-{
-    var key = ctx.Request.Headers["X-Api-Key"].FirstOrDefault();
-    if (string.IsNullOrWhiteSpace(key)) ctx.Request.Cookies.TryGetValue(TenantContext.CookieName, out key);
-    if (!string.IsNullOrWhiteSpace(key))
-    {
-        using var lookup = app.Services.CreateScope();
-        var ldb = lookup.ServiceProvider.GetRequiredService<AppDbContext>();
-        var org = await ldb.Orgs.FirstOrDefaultAsync(o => o.ApiKey == key && o.IsActive);
-        if (org != null) ctx.RequestServices.GetRequiredService<ITenantContext>().OrgId = org.Id;
-    }
-    await next();
-});
-
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapGet("/healthz", () => Results.Ok(new { status = "ok", seeded = seedState.IsReady }));
 app.MapGet("/api/summary", async (IPromoService svc) =>
 {
