@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { api, fmtMoney, fmtDate } from '../api'
 import { Icon, Badge, Flash, Field, Pager, Modal } from '../components/Ui'
+import { useVinaPageExport } from '../vinacore-ui'
 
 export default function Decree81AndClaimsPage() {
   const [tab, setTab] = useState('filings')
@@ -19,6 +20,52 @@ export default function Decree81AndClaimsPage() {
   }
   useEffect(() => { load(1, 15, 1, 15) }, [])
 
+  const claimRows = claims.items || []
+  useVinaPageExport(
+    tab === 'filings'
+      ? {
+          title: 'Hồ sơ Công bố Sở Công Thương NĐ 81/2018',
+          onExportExcel: () => api.exportFilingsXlsx(),
+          onExportPdf: () => api.exportFilingsPdf()
+        }
+      : {
+          title: 'Hồ sơ Trả thưởng & Khấu trừ Thuế TNCN 10%',
+          onExportExcel: () => api.exportTableXlsx({
+            title: 'Danh sách Hồ sơ Trả thưởng & Khấu trừ Thuế TNCN 10%',
+            sheetName: 'TraThuongTNCN',
+            fileName: 'minipromo-claims-tncn.xlsx',
+            columns: [
+              { header: 'Khách trúng giải', key: 'customerName', width: 24 },
+              { header: 'SĐT', key: 'phone', width: 14 },
+              { header: 'CCCD', key: 'idCardNo', width: 16 },
+              { header: 'Chiến dịch', key: 'campaignCode', width: 16 },
+              { header: 'Giải thưởng', key: 'prizeName', width: 26 },
+              { header: 'Giá trị giải (đ)', key: 'prizeValue', width: 18 },
+              { header: 'Thuế TNCN 10%', key: 'pitTaxAmount', width: 18 },
+              { header: 'Thực nhận (đ)', key: 'netPrizeValue', width: 18 },
+              { header: 'Trạng thái', key: 'deliveryStatus', width: 16 }
+            ],
+            rows: claimRows
+          }),
+          onExportPdf: () => api.exportTablePdf({
+            title: 'HỒ SƠ TRẢ THƯỞNG & KHẤU TRỪ THUẾ TNCN 10%',
+            subtitle: `Trang ${claims.page} · Tổng ${claims.totalCount} hồ sơ trả thưởng`,
+            fileName: 'minipromo-claims-tncn.pdf',
+            columns: [
+              { header: 'Khách trúng', key: 'customerName', width: 20 },
+              { header: 'Chiến dịch', key: 'campaignCode', width: 14 },
+              { header: 'Giải thưởng', key: 'prizeName', width: 22 },
+              { header: 'Giá trị giải', key: 'prizeValue', width: 16 },
+              { header: 'Thuế TNCN', key: 'pitTaxAmount', width: 14 },
+              { header: 'Thực nhận', key: 'netPrizeValue', width: 16 },
+              { header: 'Trạng thái', key: 'deliveryStatus', width: 14 }
+            ],
+            rows: claimRows
+          })
+        },
+    [tab, claimRows, claims.page, claims.totalCount]
+  )
+
   return (
     <>
       <Flash msg={msg} />
@@ -36,8 +83,6 @@ export default function Decree81AndClaimsPage() {
           <div className="card-header">
             <h1 className="card-title">Theo dõi Hồ sơ Sở Công Thương &amp; Nghĩa vụ NSNN 50% (NĐ 81/2018 &amp; 128/2024)</h1>
             <div className="row" style={{ gap: 8 }}>
-              <button type="button" className="btn ghost sm" onClick={() => api.exportFilingsXlsx().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="excel" size={14} /> Xuất Excel (.xlsx)</button>
-              <button type="button" className="btn ghost sm" onClick={() => api.exportFilingsPdf().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="pdf" size={14} /> In / Tải PDF</button>
               <button type="button" className="btn sm" onClick={() => setFilingModal({ filingNo: '', campaignCode: 'TET2026', authorityName: 'Sở Công Thương TP.HCM', promoForm: 'Quay số may mắn >= 100Tr', totalPrizeValue: 100000000, maxDiscountPctApplied: 35, isConcentratedProgram: false, unclaimedPrizeValue: 0, filingStatus: 'Submitted', notes: '' })}><Icon name="plus" size={14} /> Đăng ký Hồ sơ NĐ 81</button>
             </div>
           </div>
@@ -73,8 +118,6 @@ export default function Decree81AndClaimsPage() {
           <div className="card-header">
             <h2 className="card-title">Hồ sơ Trả thưởng &amp; Khấu trừ Thuế TNCN 10% (Phần vượt 10 triệu đ)</h2>
             <div className="row" style={{ gap: 8 }}>
-              <button type="button" className="btn ghost sm" onClick={() => api.exportFilingsXlsx().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="excel" size={14} /> Xuất Excel (.xlsx)</button>
-              <button type="button" className="btn ghost sm" onClick={() => api.exportFilingsPdf().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="pdf" size={14} /> In / Tải PDF</button>
               <button type="button" className="btn sm" onClick={() => setClaimModal({ customerName: '', phone: '', idCardNo: '', taxCode: '', prizeName: 'Giải Nhất 30Tr', prizeValue: 30000000, campaignCode: 'TET2026' })}><Icon name="plus" size={14} /> Tạo Hồ sơ Trả thưởng</button>
             </div>
           </div>

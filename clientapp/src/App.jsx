@@ -1,8 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Routes, Route, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from './api'
-import { Icon } from './components/Ui'
-import { submitVinaConsent, VinaConsentCheckbox, VinaCopilotDrawer } from './vinacore-ui'
+import { Icon, Modal } from './components/Ui'
+import { VinaCopilotDrawer, VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui'
 import { Dashboard, Campaigns } from './pages/DashboardCampaigns'
 import { Entries, Play } from './pages/EntriesPlay'
 import { Vouchers, CartSimulator } from './pages/VouchersSimulator'
@@ -52,7 +52,7 @@ const MODULES = [
 
 const ALL_SUBS = MODULES.flatMap(m => m.subs)
 
-function Layout({ orgState, reloadOrgs, onOpenPrivacy }) {
+function Layout({ orgState }) {
   const loc = useLocation()
   const nav = useNavigate()
   const [collapsed, setCollapsed] = useState(false)
@@ -60,6 +60,79 @@ function Layout({ orgState, reloadOrgs, onOpenPrivacy }) {
   const [subFilter, setSubFilter] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
   const [cmdQ, setCmdQ] = useState('')
+  const [session, setSession] = useState({
+    authenticated: false,
+    checked: false,
+    name: null,
+    email: null,
+    tenant: null,
+    roles: [],
+    ssoAuthority: 'https://minisso.onrender.com',
+    ssoLoginUrl: '/api/auth/sso/login',
+    ssoRegisterUrl: 'https://minisso.onrender.com/register',
+    ssoPortalUrl: 'https://minisso.onrender.com/portal'
+  })
+  const [sessionModalOpen, setSessionModalOpen] = useState(false)
+  const [flashMsg, setFlashMsg] = useState(null)
+  const [exportBusy, setExportBusy] = useState('')
+  const cmdDownOnBackdrop = useRef(false)
+  const { exportConfig } = useVinaPageExportContext()
+
+  const flash = useCallback((ok, text) => {
+    setFlashMsg({ ok, text })
+    setTimeout(() => {
+      setFlashMsg(cur => (cur?.text === text ? null : cur))
+    }, 5500)
+  }, [])
+
+  const startSsoLogin = useCallback(() => {
+    const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`
+    const base = session?.ssoLoginUrl || '/api/auth/sso/login'
+    window.location.assign(`${base}?returnTo=${encodeURIComponent(returnTo)}`)
+  }, [session?.ssoLoginUrl])
+
+  const fetchSession = useCallback(async () => {
+    try {
+      const r = await fetch('/api/auth/session', { credentials: 'same-origin' })
+      if (r.ok) {
+        const data = await r.json()
+        setSession(prev => ({ ...prev, ...data, checked: true }))
+        return data
+      }
+    } catch {}
+    setSession(prev => ({ ...prev, authenticated: false, checked: true }))
+    return null
+  }, [])
+
+  const handleLogout = async () => {
+    let ssoLogoutUrl = null
+    try {
+      const res = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' })
+      const data = await res.json().catch(() => ({}))
+      ssoLogoutUrl = data?.ssoLogoutUrl || null
+    } catch {}
+    setSession(prev => ({ ...prev, authenticated: false, checked: true, name: null, email: null, tenant: null, roles: [] }))
+    if (ssoLogoutUrl) {
+      window.location.assign(ssoLogoutUrl)
+    }
+  }
+
+  useEffect(() => {
+    fetchSession()
+  }, [])
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const ssoErr = params.get('sso_error')
+    if (ssoErr) {
+      flash(false, `Đăng nhập tập trung MiniSSO chưa hoàn tất (${ssoErr}). Vui lòng bấm Đăng nhập MiniSSO để thử lại.`)
+      params.delete('sso_error')
+      const clean = `${window.location.pathname}${params.toString() ? `?${params}` : ''}`
+      window.history.replaceState({}, '', clean)
+    }
+  }, [flash])
+
+  useEffect(() => { setMobileNavOpen(false) }, [loc.pathname])
 
   const activeMod = useMemo(() => MODULES.find(m => m.match(loc.pathname)) || MODULES[0], [loc.pathname])
   const activeSub = useMemo(() => ALL_SUBS.find(s => loc.pathname === s.to || (s.to !== '/' && loc.pathname.toLowerCase().startsWith(s.to.toLowerCase()))) || activeMod.subs[0], [activeMod, loc.pathname])
@@ -68,7 +141,11 @@ function Layout({ orgState, reloadOrgs, onOpenPrivacy }) {
     const h = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault(); setCmdOpen(o => !o); setCmdQ('')
-      } else if (e.key === 'Escape') setCmdOpen(false)
+      } else if (e.key === 'Escape') {
+        setCmdOpen(false)
+        setSessionModalOpen(false)
+        setMobileNavOpen(false)
+      }
     }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
@@ -98,6 +175,28 @@ function Layout({ orgState, reloadOrgs, onOpenPrivacy }) {
     window.location.reload()
   }
 
+  const handleScreenExport = async (kind) => {
+    if (exportBusy) return
+    const handler = kind === 'xlsx' ? exportConfig?.onExportExcel : exportConfig?.onExportPdf
+    if (!handler) {
+      flash(false, `Màn hình "${activeSub?.label || 'hiện tại'}" chưa sẵn sàng dữ liệu để xuất ${kind.toUpperCase()}.`)
+      return
+    }
+    setExportBusy(kind)
+    try {
+      await handler()
+      flash(true, `Đã xuất ${kind === 'xlsx' ? 'Excel (.xlsx)' : 'PDF (.pdf)'} cho màn hình: ${exportConfig?.title || activeSub?.label}.`)
+    } catch (e) {
+      flash(false, e?.message || 'Xuất tệp thất bại.')
+    } finally {
+      setExportBusy('')
+    }
+  }
+
+  const ssoAuthority = session?.ssoAuthority || 'https://minisso.onrender.com'
+  const ssoPortalUrl = session?.ssoPortalUrl || `${ssoAuthority}/portal`
+  const copilotRoleLabel = (session?.authenticated && session?.roles?.length) ? session.roles.join(', ') : 'Trade Marketing · Brand Mgr · Admin'
+
   return (
     <div className="vc-shell">
       <header className="vc-topbar">
@@ -119,16 +218,11 @@ function Layout({ orgState, reloadOrgs, onOpenPrivacy }) {
           </div>
         </div>
 
-        <nav className="vc-top-tabs" aria-label="Phân hệ chính">
-          {MODULES.map(m => (
-            <button key={m.key} type="button"
-              className={`vc-top-tab ${activeMod.key === m.key ? 'active' : ''}`}
-              onClick={() => nav(m.path)}>
-              <Icon name={m.icon} size={15} />
-              <span>{m.label}</span>
-            </button>
-          ))}
-        </nav>
+        <div className="vc-top-context">
+          <span className="vc-top-context-group">{activeMod.label}</span>
+          <span style={{ color: 'rgba(255,255,255,0.45)' }}>/</span>
+          <strong>{activeSub?.label}</strong>
+        </div>
 
         <div className="vc-top-right">
           {orgState.items?.length > 0 && (
@@ -141,18 +235,51 @@ function Layout({ orgState, reloadOrgs, onOpenPrivacy }) {
               {orgState.items.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
             </select>
           )}
-          <button type="button" className="vc-top-btn" onClick={() => api.exportPromoXlsx().catch(e => alert(e.message))}>
-            <Icon name="excel" size={13} /> <span>Xuất Excel (.xlsx)</span>
+          <button
+            type="button"
+            className="vc-top-btn export"
+            disabled={!!exportBusy || !exportConfig?.onExportExcel}
+            onClick={() => handleScreenExport('xlsx')}
+            title={`Xuất Excel (.xlsx) · ${exportConfig?.title || activeSub?.label || ''}`}
+          >
+            <Icon name="excel" size={13} /> <span>{exportBusy === 'xlsx' ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}</span>
           </button>
-          <button type="button" className="vc-top-btn" onClick={() => api.exportPromoPdf().catch(e => alert(e.message))}>
-            <Icon name="pdf" size={13} /> <span>In / Tải PDF</span>
-          </button>
-          <button type="button" className="vc-top-btn" onClick={onOpenPrivacy}>
-            <span>NĐ 13/2023</span>
+          <button
+            type="button"
+            className="vc-top-btn export"
+            disabled={!!exportBusy || !exportConfig?.onExportPdf}
+            onClick={() => handleScreenExport('pdf')}
+            title={`In / Tải PDF · ${exportConfig?.title || activeSub?.label || ''}`}
+          >
+            <Icon name="pdf" size={13} /> <span>{exportBusy === 'pdf' ? 'Đang tạo...' : 'In / Tải PDF'}</span>
           </button>
           <button type="button" className="vc-top-btn" onClick={() => { setCmdOpen(true); setCmdQ('') }}>
             <Icon name="search" size={13} /> <span className="vc-kbd">Ctrl+K</span>
           </button>
+          {session.authenticated ? (
+            <>
+              <button type="button" className="vc-top-btn" onClick={() => setSessionModalOpen(true)}>
+                {session.tenant ? `[${session.tenant}] ` : ''}{session.name || session.email || 'Tài khoản'}
+              </button>
+              <button type="button" className="vc-top-btn" onClick={handleLogout}>
+                Đăng xuất
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="vc-top-btn" onClick={startSsoLogin}>
+                Đăng nhập MiniSSO
+              </button>
+              <a
+                className="vc-top-btn"
+                href={session.ssoRegisterUrl || 'https://minisso.onrender.com/register'}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Đăng ký
+              </a>
+            </>
+          )}
         </div>
       </header>
 
@@ -160,9 +287,12 @@ function Layout({ orgState, reloadOrgs, onOpenPrivacy }) {
         {mobileNavOpen && <div className="mobile-nav-backdrop" onClick={() => setMobileNavOpen(false)} aria-hidden="true" />}
         <aside className={`vc-sidebar ${collapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`}>
           <div className="vc-sidebar-head">
-            <span className="vc-sidebar-title">Danh mục & Nghiệp vụ</span>
+            <span className="vc-sidebar-title">Danh mục &amp; Nghiệp vụ</span>
             <button type="button" className="vc-collapse-btn" onClick={() => setCollapsed(c => !c)} aria-label="Thu gọn menu">
               <Icon name="menu" size={15} />
+            </button>
+            <button type="button" className="vc-sidebar-close" aria-label="Đóng menu" onClick={() => setMobileNavOpen(false)}>
+              ✕
             </button>
           </div>
           <div className="vc-sidebar-search">
@@ -183,7 +313,9 @@ function Layout({ orgState, reloadOrgs, onOpenPrivacy }) {
             })}
           </nav>
           <div className="vc-sidebar-foot">
-            <span>Promo Engine</span>
+            <a href={ssoPortalUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--brand)', fontWeight: 600, textDecoration: 'none' }}>
+              ← Cổng 39 App
+            </a>
             <span className="badge primary">PRO TIER</span>
           </div>
         </aside>
@@ -196,12 +328,6 @@ function Layout({ orgState, reloadOrgs, onOpenPrivacy }) {
               <strong>{activeSub?.label}</strong>
             </div>
             <div className="row" style={{ gap: 8 }}>
-              <button type="button" className="btn ghost sm" onClick={() => api.exportPromoXlsx().catch(e => alert(e.message))}>
-                <Icon name="excel" size={14} /> Xuất Excel (.xlsx)
-              </button>
-              <button type="button" className="btn ghost sm" onClick={() => api.exportPromoPdf().catch(e => alert(e.message))}>
-                <Icon name="pdf" size={14} /> In / Tải PDF
-              </button>
               <button type="button" className="btn ghost sm" onClick={() => nav('/simulator')}>
                 <Icon name="cart" size={14} /> Giả lập Xếp chồng
               </button>
@@ -211,14 +337,81 @@ function Layout({ orgState, reloadOrgs, onOpenPrivacy }) {
             </div>
           </div>
           <div className="content-body">
-            <Outlet />
+            {flashMsg && (
+              <div className={`flash ${flashMsg.ok ? 'ok' : 'err'}`}>
+                <span>{flashMsg.text}</span>
+                <button type="button" className="btn xs gray" onClick={() => setFlashMsg(null)}>Đóng</button>
+              </div>
+            )}
+            <Outlet context={{ flash }} />
           </div>
         </main>
       </div>
 
+      {sessionModalOpen && (
+        <Modal
+          title="Tài khoản & Tổ chức (MiniSSO Tập trung)"
+          small
+          onClose={() => setSessionModalOpen(false)}
+          footer={
+            <>
+              <button
+                type="button"
+                className="btn danger sm"
+                onClick={() => {
+                  setSessionModalOpen(false)
+                  handleLogout()
+                }}
+              >
+                Đăng xuất SSO
+              </button>
+              <a
+                href={`${ssoAuthority}/privacy-consent`}
+                target="_blank"
+                rel="noreferrer"
+                className="btn ghost sm"
+                style={{ textDecoration: 'none' }}
+              >
+                Quản trị tài khoản &amp; NĐ 13
+              </a>
+              <button type="button" className="btn sm" onClick={() => setSessionModalOpen(false)}>Đóng</button>
+            </>
+          }
+        >
+          <div className="dl" style={{ marginBottom: 0 }}>
+            <div className="dl-item"><span className="k">Tổ chức (Tenant)</span><span className="v"><b>{session?.tenant || 'VinaCore'}</b></span></div>
+            <div className="dl-item"><span className="k">Người dùng</span><span className="v">{session?.name || '—'}</span></div>
+            <div className="dl-item"><span className="k">Email</span><span className="v">{session?.email || '—'}</span></div>
+            <div className="dl-item"><span className="k">Vai trò</span><span className="v mono">{(session?.roles || []).join(', ') || 'User'}</span></div>
+          </div>
+        </Modal>
+      )}
+
+      <VinaCopilotDrawer
+        key={session?.email || 'guest'}
+        botName="PromoCopilot"
+        ssoLoginUrl="/api/auth/sso/login"
+        roleLabel={copilotRoleLabel}
+        providerLabel="Gemini 3.5 Flash AI"
+        suggestedPrompts={[
+          'Đánh giá xếp chồng giỏ hàng 2.000.000đ hạng VIP theo NĐ 81',
+          'Kiểm tra tiến độ tiêu thụ ngân sách các chiến dịch hiện tại',
+          'Danh sách hồ sơ Sở Công Thương NĐ 81/2018',
+          'Tạo chiến dịch mới Flash Sale Cuối Tuần ngân sách 50 triệu trên TikTok Shop'
+        ]}
+        welcomeMessage="Xin chào! Tôi là PromoCopilot — tính xếp chồng giỏ hàng NĐ 81, theo dõi ngân sách chiến dịch, hồ sơ Sở Công Thương và tạo chiến dịch nháp (qua Thẻ Xác Nhận)."
+      />
+
       {cmdOpen && (
-        <div className="modal-bg" onClick={() => setCmdOpen(false)}>
-          <div className="modal cmd-modal" onClick={e => e.stopPropagation()}>
+        <div
+          className="modal-bg"
+          onMouseDown={e => { cmdDownOnBackdrop.current = e.target === e.currentTarget }}
+          onClick={e => {
+            if (cmdDownOnBackdrop.current && e.target === e.currentTarget) setCmdOpen(false)
+            cmdDownOnBackdrop.current = false
+          }}
+        >
+          <div className="modal cmd-modal">
             <input autoFocus className="cmd-input" placeholder="Tìm chiến dịch, voucher, anti-fraud, báo cáo..." value={cmdQ} onChange={e => setCmdQ(e.target.value)} />
             <div className="cmd-list">
               {cmdItems.map((it, i) => (
@@ -236,94 +429,15 @@ function Layout({ orgState, reloadOrgs, onOpenPrivacy }) {
   )
 }
 
-function PrivacyConsentModal({ onClose, onSaved }) {
-  const [fullName, setFullName] = useState('')
-  const [email, setEmail] = useState('')
-  const [tier1, setTier1] = useState(false)
-  const [tier2, setTier2] = useState(false)
-  const [attempted, setAttempted] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    setAttempted(true)
-    if (!tier1) return
-    setBusy(true)
-    setErr('')
-    try {
-      await submitVinaConsent('', {
-        email: email.trim(),
-        fullName: fullName.trim(),
-        role: 'Trade Marketing',
-        systemCode: 'MiniPromo',
-        consentProfileAndLogin: tier1,
-        consentPreferencesAndAiHistory: tier2
-      })
-      onSaved?.('Đã lưu đồng thuận dữ liệu cá nhân NĐ 13/2023.')
-      onClose()
-    } catch (ex) {
-      setErr(ex.message || 'Không thể lưu đồng thuận.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <div className="modal-bg" onClick={onClose}>
-      <div className="modal" style={{ width: 'min(540px, 96vw)' }} onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <h3 style={{ margin: 0 }}>Đồng thuận Dữ liệu Cá nhân (NĐ 13/2023/NĐ-CP)</h3>
-          <button type="button" className="btn ghost sm" onClick={onClose}>Đóng</button>
-        </div>
-        {err && <div className="badge danger" style={{ marginBottom: 10 }}>{err}</div>}
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="form-grid">
-            <div>
-              <label>Họ và tên *</label>
-              <input className="input" required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Nguyễn Trade Marketing" />
-            </div>
-            <div>
-              <label>Email *</label>
-              <input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="marketing@minipromo.vn" />
-            </div>
-          </div>
-          <VinaConsentCheckbox
-            consentProfileAndLogin={tier1}
-            consentPreferencesAndAiHistory={tier2}
-            onChangeTier1={setTier1}
-            onChangeTier2={setTier2}
-            showError={attempted}
-            disabled={busy}
-          />
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <button type="button" className="btn ghost sm" onClick={onClose}>Đóng</button>
-            <button type="submit" className="btn sm" disabled={busy || !tier1}>
-              {busy ? 'Đang lưu...' : 'Xác nhận Đồng thuận'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  )
-}
-
 export default function App() {
   const [orgState, setOrgState] = useState({ currentOrgId: '', items: [] })
-  const [privacyOpen, setPrivacyOpen] = useState(false)
-  const [consentMsg, setConsentMsg] = useState('')
   const reloadOrgs = () => api.orgs().then(r => setOrgState(r.data)).catch(() => {})
   useEffect(() => { reloadOrgs() }, [])
-  useEffect(() => {
-    if (!consentMsg) return
-    const t = setTimeout(() => setConsentMsg(''), 4000)
-    return () => clearTimeout(t)
-  }, [consentMsg])
 
   return (
-    <>
+    <VinaPageExportProvider>
       <Routes>
-        <Route path="/" element={<Layout orgState={orgState} reloadOrgs={reloadOrgs} onOpenPrivacy={() => setPrivacyOpen(true)} />}>
+        <Route path="/" element={<Layout orgState={orgState} />}>
           <Route index element={<Dashboard />} />
           <Route path="campaigns" element={<Campaigns />} />
           <Route path="entries" element={<Entries />} />
@@ -341,25 +455,6 @@ export default function App() {
           <Route path="Play/:code" element={<Play />} />
         </Route>
       </Routes>
-      {consentMsg && (
-        <div style={{ position: 'fixed', top: 68, right: 16, zIndex: 1300, background: '#059669', color: '#fff', padding: '10px 14px', borderRadius: 10, fontWeight: 600 }}>
-          {consentMsg}
-        </div>
-      )}
-      {privacyOpen && <PrivacyConsentModal onClose={() => setPrivacyOpen(false)} onSaved={setConsentMsg} />}
-      <VinaCopilotDrawer
-        botName="PromoCopilot"
-        roleLabel="Trade Marketing · Brand Mgr · Admin"
-        providerLabel="Gemini 3.5 Flash AI"
-        authToken="demo-promo"
-        suggestedPrompts={[
-          'Đánh giá xếp chồng giỏ hàng 2.000.000đ hạng VIP theo NĐ 81',
-          'Kiểm tra tiến độ tiêu thụ ngân sách các chiến dịch hiện tại',
-          'Danh sách hồ sơ Sở Công Thương NĐ 81/2018',
-          'Tạo chiến dịch mới Flash Sale Cuối Tuần ngân sách 50 triệu trên TikTok Shop'
-        ]}
-        welcomeMessage="Xin chào! Tôi là PromoCopilot — tính xếp chồng giỏ hàng NĐ 81, theo dõi ngân sách chiến dịch, hồ sơ Sở Công Thương và tạo chiến dịch nháp (qua Thẻ Xác Nhận)."
-      />
-    </>
+    </VinaPageExportProvider>
   )
 }

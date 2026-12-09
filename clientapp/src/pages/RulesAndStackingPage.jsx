@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { api, fmtMoney } from '../api'
 import { Icon, Badge, Flash, Field, Pager, Modal } from '../components/Ui'
+import { useVinaPageExport } from '../vinacore-ui'
 
 export default function RulesAndStackingPage() {
   const [tab, setTab] = useState('rules')
@@ -22,6 +23,45 @@ export default function RulesAndStackingPage() {
   }
   useEffect(() => { load(page, pageSize) }, [page, pageSize])
 
+  useVinaPageExport(
+    tab === 'rules'
+      ? {
+          title: 'Quy tắc Khuyến mãi (Rule Engine)',
+          onExportExcel: () => api.exportRulesXlsx(),
+          onExportPdf: () => api.exportRulesPdf()
+        }
+      : {
+          title: 'Ma trận Tương thích & Xếp chồng (Stacking Matrix)',
+          onExportExcel: () => api.exportTableXlsx({
+            title: 'Ma trận Tương thích & Xếp chồng Khuyến mãi',
+            sheetName: 'StackingMatrix',
+            fileName: 'minipromo-stacking-matrix.xlsx',
+            columns: [
+              { header: 'Mã Ma trận', key: 'matrixCode', width: 18 },
+              { header: 'Nhóm A', key: 'primaryGroup', width: 18 },
+              { header: 'Nhóm B', key: 'secondaryGroup', width: 18 },
+              { header: 'Tương thích', key: 'compatibility', width: 20 },
+              { header: 'Giải thích quy tắc', key: 'reason', width: 42 }
+            ],
+            rows: matrix
+          }),
+          onExportPdf: () => api.exportTablePdf({
+            title: 'MA TRẬN TƯƠNG THÍCH & XẾP CHỒNG KHUYẾN MÃI',
+            subtitle: `Tổng ${matrix.length} quy tắc cặp nhóm`,
+            fileName: 'minipromo-stacking-matrix.pdf',
+            columns: [
+              { header: 'Mã Ma trận', key: 'matrixCode', width: 16 },
+              { header: 'Nhóm A', key: 'primaryGroup', width: 16 },
+              { header: 'Nhóm B', key: 'secondaryGroup', width: 16 },
+              { header: 'Tương thích', key: 'compatibility', width: 18 },
+              { header: 'Giải thích', key: 'reason', width: 34 }
+            ],
+            rows: matrix
+          })
+        },
+    [tab, matrix]
+  )
+
   return (
     <>
       <Flash msg={msg} />
@@ -39,8 +79,6 @@ export default function RulesAndStackingPage() {
           <div className="card-header">
             <h1 className="card-title">Danh mục Promotion Rules (Cart, Qty, Tier, Flash Sale)</h1>
             <div className="row" style={{ gap: 8 }}>
-              <button type="button" className="btn ghost sm" onClick={() => api.exportRulesXlsx().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="excel" size={14} /> Xuất Excel (.xlsx)</button>
-              <button type="button" className="btn ghost sm" onClick={() => api.exportRulesPdf().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="pdf" size={14} /> In / Tải PDF</button>
               <button type="button" className="btn sm" onClick={() => setRuleModal({ ruleCode: '', ruleName: '', triggerType: 'CartTotal', minOrderAmount: 500000, minQty: 1, discountType: 1, discountPercent: 10, discountValue: 0, maxDiscountAmount: 200000, stackingGroup: 'CART_RULE', stackingPolicy: 'Stackable', priority: 90, isActive: true })}><Icon name="plus" size={14} /> Thêm Quy tắc</button>
             </div>
           </div>
@@ -85,8 +123,6 @@ export default function RulesAndStackingPage() {
           <div className="card-header">
             <h2 className="card-title">Ma trận Tương thích &amp; Xếp chồng (Stacking Matrix)</h2>
             <div className="row" style={{ gap: 8 }}>
-              <button type="button" className="btn ghost sm" onClick={() => api.exportRulesXlsx().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="excel" size={14} /> Xuất Excel (.xlsx)</button>
-              <button type="button" className="btn ghost sm" onClick={() => api.exportRulesPdf().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="pdf" size={14} /> In / Tải PDF</button>
               <button type="button" className="btn sm" onClick={() => setMtxModal({ matrixCode: '', primaryGroup: 'VOUCHER', secondaryGroup: 'CART_RULE', compatibility: 'Allowed', reason: '', isActive: true })}><Icon name="plus" size={14} /> Thêm Cặp Xếp chồng</button>
             </div>
           </div>

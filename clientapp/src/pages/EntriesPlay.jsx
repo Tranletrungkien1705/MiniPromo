@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { api, fmtMoney, fmtDateTime } from '../api'
 import { Icon, Badge, Flash, Field, Pager, Drawer, QrImg } from '../components/Ui'
+import { useVinaPageExport } from '../vinacore-ui'
 
 export function Entries() {
   const [data, setData] = useState({ items: [], totalCount: 0, page: 1, pageSize: 15, totalPages: 1 })
@@ -19,40 +20,42 @@ export function Entries() {
 
   const rows = data.items || []
 
+  useVinaPageExport({
+    title: 'Lịch sử Lượt chơi & Trao thưởng',
+    onExportExcel: () => api.exportTableXlsx({
+      title: 'Lịch sử lượt chơi khuyến mãi',
+      sheetName: 'LuotChoi',
+      fileName: 'luot-choi-khuyen-mai.xlsx',
+      columns: [
+        { header: 'Mã tem', key: 'code', width: 20 },
+        { header: 'Chiến dịch', key: 'campaign', width: 28 },
+        { header: 'Khách hàng', key: 'customerName', width: 22 },
+        { header: 'SĐT', key: 'phone', width: 15 },
+        { header: 'Giải thưởng', key: 'prizeName', width: 24 },
+        { header: 'Trao thưởng', key: 'claimText', width: 16 }
+      ],
+      rows
+    }),
+    onExportPdf: () => api.exportTablePdf({
+      title: 'LỊCH SỬ LƯỢT CHƠI & TRAO THƯỞNG',
+      subtitle: `Trang ${data.page} · Tổng ${data.totalCount} lượt chơi`,
+      fileName: 'luot-choi-khuyen-mai.pdf',
+      columns: [
+        { header: 'Mã tem', key: 'code', width: 16 },
+        { header: 'Chiến dịch', key: 'campaign', width: 22 },
+        { header: 'Khách hàng', key: 'customerName', width: 18 },
+        { header: 'Giải thưởng', key: 'prizeName', width: 20 },
+        { header: 'Trao thưởng', key: 'claimText', width: 14 }
+      ],
+      rows
+    })
+  }, [rows, data.page, data.totalCount])
+
   return (
     <>
       <div className="card">
         <div className="card-header">
           <h1 className="card-title">Lịch sử lượt chơi & Trao thưởng</h1>
-          <div className="row" style={{ gap: 8 }}>
-            <button type="button" className="btn ghost sm" onClick={() => api.exportTableXlsx({
-              title: 'Lịch sử lượt chơi khuyến mãi',
-              sheetName: 'LuotChoi',
-              fileName: 'luot-choi-khuyen-mai.xlsx',
-              columns: [
-                { header: 'Mã tem', key: 'code', width: 20 },
-                { header: 'Chiến dịch', key: 'campaign', width: 28 },
-                { header: 'Khách hàng', key: 'customerName', width: 22 },
-                { header: 'SĐT', key: 'phone', width: 15 },
-                { header: 'Giải thưởng', key: 'prizeName', width: 24 },
-                { header: 'Trao thưởng', key: 'claimText', width: 16 }
-              ],
-              rows
-            }).catch(e => alert(e.message))}><Icon name="excel" size={14} /> Xuất Excel (.xlsx)</button>
-            <button type="button" className="btn ghost sm" onClick={() => api.exportTablePdf({
-              title: 'LỊCH SỬ LƯỢT CHƠI & TRAO THƯỞNG',
-              subtitle: `Trang ${data.page} · Tổng ${data.totalCount} lượt chơi`,
-              fileName: 'luot-choi-khuyen-mai.pdf',
-              columns: [
-                { header: 'Mã tem', key: 'code', width: 16 },
-                { header: 'Chiến dịch', key: 'campaign', width: 22 },
-                { header: 'Khách hàng', key: 'customerName', width: 18 },
-                { header: 'Giải thưởng', key: 'prizeName', width: 20 },
-                { header: 'Trao thưởng', key: 'claimText', width: 14 }
-              ],
-              rows
-            }).catch(e => alert(e.message))}><Icon name="pdf" size={14} /> In / Tải PDF</button>
-          </div>
         </div>
 
         <div className="filter-bar">
@@ -177,6 +180,36 @@ export function Play() {
       api.campaignByCode(f.campaignCode.trim()).then(x => setCampInfo(x.data)).catch(() => {})
     } catch (e) { setErr(e.message); setRes(null) }
   }
+
+  useVinaPageExport({
+    title: `Cơ cấu Giải thưởng Cổng Quay (${campInfo?.code || f.campaignCode})`,
+    onExportExcel: () => api.exportTableXlsx({
+      title: `Cơ cấu Giải thưởng Chiến dịch ${campInfo?.name || f.campaignCode}`,
+      sheetName: 'CoCauGiaiThuong',
+      fileName: `MiniPromo-Play-${f.campaignCode}.xlsx`,
+      columns: [
+        { header: 'Hạng giải', key: 'tier', width: 18 },
+        { header: 'Tên giải thưởng', key: 'name', width: 32 },
+        { header: 'Giá trị (đ)', key: 'value', width: 18 },
+        { header: 'Còn lại', key: 'remaining', width: 12 },
+        { header: 'Tổng suất', key: 'quantity', width: 12 }
+      ],
+      rows: campInfo?.prizes?.length ? campInfo.prizes : [{ tier: 'Thông tin', name: campInfo?.name || f.campaignCode, value: res?.value || 0, remaining: 0, quantity: 0 }]
+    }),
+    onExportPdf: () => api.exportTablePdf({
+      title: `CƠ CẤU GIẢI THƯỞNG CỔNG QUAY QR — ${campInfo?.code || f.campaignCode}`,
+      subtitle: res ? `Kết quả quay gần nhất: ${res.win ? res.prize : 'Chưa trúng'} — ${res.msg}` : `Trạng thái: ${campInfo?.statusText || 'Đang tải'}`,
+      fileName: `MiniPromo-Play-${f.campaignCode}.pdf`,
+      columns: [
+        { header: 'Hạng giải', key: 'tier', width: 18 },
+        { header: 'Tên giải thưởng', key: 'name', width: 30 },
+        { header: 'Giá trị', key: 'value', width: 16 },
+        { header: 'Còn', key: 'remaining', width: 10 },
+        { header: 'Tổng', key: 'quantity', width: 10 }
+      ],
+      rows: campInfo?.prizes?.length ? campInfo.prizes : [{ tier: 'Chiến dịch', name: campInfo?.name || f.campaignCode, value: res?.value || 0, remaining: 0, quantity: 0 }]
+    })
+  }, [campInfo, f.campaignCode, res])
 
   return (
     <>

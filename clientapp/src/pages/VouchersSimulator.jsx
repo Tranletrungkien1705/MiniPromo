@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { api, fmtMoney, fmtDate, fmtDateTime } from '../api'
 import { Icon, Badge, Flash, Field, Pager, Modal, Drawer, QrImg } from '../components/Ui'
+import { useVinaPageExport } from '../vinacore-ui'
 
 export function Vouchers() {
   const [tab, setTab] = useState('vouchers') // vouchers | batches
@@ -34,6 +35,73 @@ export function Vouchers() {
   const rows = data.items || []
   const batchRows = batches.items || []
 
+  useVinaPageExport(
+    tab === 'vouchers'
+      ? {
+          title: 'Kho mã Voucher & Đổi thưởng',
+          onExportExcel: () => api.exportTableXlsx({
+            title: 'Kho mã Voucher',
+            sheetName: 'KhoVoucher',
+            fileName: 'kho-voucher.xlsx',
+            columns: [
+              { header: 'Mã Voucher', key: 'code', width: 20 },
+              { header: 'Chiến dịch', key: 'campaign', width: 28 },
+              { header: 'Mệnh giá', key: 'discountValue', width: 16 },
+              { header: 'Đơn tối thiểu', key: 'minOrderAmount', width: 16 },
+              { header: 'Xếp chồng', key: 'isStackable', width: 12 },
+              { header: 'Trạng thái', key: 'statusText', width: 16 },
+              { header: 'Người sử dụng', key: 'redeemedBy', width: 22 }
+            ],
+            rows
+          }),
+          onExportPdf: () => api.exportTablePdf({
+            title: 'KHO MÃ VOUCHER & ĐỔI THƯỞNG',
+            subtitle: `Trang ${data.page} · Tổng ${data.totalCount} mã voucher`,
+            fileName: 'kho-voucher.pdf',
+            columns: [
+              { header: 'Mã Voucher', key: 'code', width: 18 },
+              { header: 'Chiến dịch', key: 'campaign', width: 24 },
+              { header: 'Mệnh giá', key: 'discountValue', width: 14, align: 'right' },
+              { header: 'Đơn tối thiểu', key: 'minOrderAmount', width: 14, align: 'right' },
+              { header: 'Trạng thái', key: 'statusText', width: 14 },
+              { header: 'Người sử dụng', key: 'redeemedBy', width: 18 }
+            ],
+            rows
+          })
+        }
+      : {
+          title: 'Lô phát hành Voucher hàng loạt (Batches)',
+          onExportExcel: () => api.exportTableXlsx({
+            title: 'Danh sách Lô phát hành Voucher hàng loạt',
+            sheetName: 'LoVoucher',
+            fileName: 'lo-phat-hanh-voucher.xlsx',
+            columns: [
+              { header: 'Mã lô', key: 'batchCode', width: 18 },
+              { header: 'Tên lô', key: 'batchName', width: 28 },
+              { header: 'Chiến dịch', key: 'campaignCode', width: 16 },
+              { header: 'Mệnh giá / %', key: 'discountValue', width: 16 },
+              { header: 'Đơn tối thiểu', key: 'minOrderAmount', width: 16 },
+              { header: 'Số lượng mã', key: 'totalGenerated', width: 14 }
+            ],
+            rows: batchRows
+          }),
+          onExportPdf: () => api.exportTablePdf({
+            title: 'DANH SÁCH LÔ PHÁT HÀNH VOUCHER HÀNG LOẠT',
+            subtitle: `Trang ${batches.page} · Tổng ${batches.totalCount} lô phát hành`,
+            fileName: 'lo-phat-hanh-voucher.pdf',
+            columns: [
+              { header: 'Mã lô', key: 'batchCode', width: 16 },
+              { header: 'Tên lô', key: 'batchName', width: 26 },
+              { header: 'Chiến dịch', key: 'campaignCode', width: 14 },
+              { header: 'Ưu đãi', key: 'discountValue', width: 14 },
+              { header: 'SL mã', key: 'totalGenerated', width: 12 }
+            ],
+            rows: batchRows
+          })
+        },
+    [tab, rows, data.page, data.totalCount, batchRows, batches.page, batches.totalCount]
+  )
+
   const remove = async (e, v) => {
     e.stopPropagation()
     if (!confirm(`Xóa voucher ${v.code}?`)) return
@@ -57,35 +125,6 @@ export function Vouchers() {
           <div className="card-header">
             <h1 className="card-title">Kho mã Voucher & Đổi thưởng</h1>
             <div className="row" style={{ gap: 8 }}>
-              <button type="button" className="btn ghost sm" onClick={() => api.exportTableXlsx({
-                title: 'Kho mã Voucher',
-                sheetName: 'KhoVoucher',
-                fileName: 'kho-voucher.xlsx',
-                columns: [
-                  { header: 'Mã Voucher', key: 'code', width: 20 },
-                  { header: 'Chiến dịch', key: 'campaign', width: 28 },
-                  { header: 'Mệnh giá', key: 'discountValue', width: 16 },
-                  { header: 'Đơn tối thiểu', key: 'minOrderAmount', width: 16 },
-                  { header: 'Xếp chồng', key: 'isStackable', width: 12 },
-                  { header: 'Trạng thái', key: 'statusText', width: 16 },
-                  { header: 'Người sử dụng', key: 'redeemedBy', width: 22 }
-                ],
-                rows
-              }).catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="excel" size={14} /> Xuất Excel (.xlsx)</button>
-              <button type="button" className="btn ghost sm" onClick={() => api.exportTablePdf({
-                title: 'KHO MÃ VOUCHER & ĐỔI THƯỞNG',
-                subtitle: `Trang ${data.page} · Tổng ${data.totalCount} mã voucher`,
-                fileName: 'kho-voucher.pdf',
-                columns: [
-                  { header: 'Mã Voucher', key: 'code', width: 18 },
-                  { header: 'Chiến dịch', key: 'campaign', width: 24 },
-                  { header: 'Mệnh giá', key: 'discountValue', width: 14, align: 'right' },
-                  { header: 'Đơn tối thiểu', key: 'minOrderAmount', width: 14, align: 'right' },
-                  { header: 'Trạng thái', key: 'statusText', width: 14 },
-                  { header: 'Người sử dụng', key: 'redeemedBy', width: 18 }
-                ],
-                rows
-              }).catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="pdf" size={14} /> In / Tải PDF</button>
               <button type="button" className="btn sm" onClick={() => setShowBatch(true)}><Icon name="plus" size={14} /> Sinh lô Voucher</button>
             </div>
           </div>
@@ -412,6 +451,48 @@ export function CartSimulator() {
     setCodesText(nextStr)
     runSim(nextStr)
   }
+
+  const simExportRows = [
+    ...(ruleEval?.applied || []).map(a => ({ code: a.code, name: a.name, mechanism: a.group, status: 'ÁP DỤNG (Rule)', discountApplied: a.discountApplied, reason: `Nguồn: ${a.source}` })),
+    ...(ruleEval?.rejections || []).map(r => ({ code: r.code, name: r.name, mechanism: r.group, status: 'LOẠI / XUNG ĐỘT', discountApplied: 0, reason: r.reason })),
+    ...(res?.evaluations || []).map(ev => ({ code: ev.code, name: ev.campaignName || 'Voucher', mechanism: ev.isStackable ? 'Stackable' : 'Exclusive', status: ev.applied ? 'ÁP DỤNG (Voucher)' : ev.eligible ? 'BỊ LOẠI' : 'KHÔNG ĐỦ ĐK', discountApplied: ev.discountApplied, reason: ev.reason }))
+  ]
+
+  useVinaPageExport({
+    title: 'Giả lập Xếp chồng Giỏ hàng NĐ 81/2018',
+    onExportExcel: res
+      ? () => api.exportTableXlsx({
+          title: `Kết quả Giả lập Giỏ hàng ${fmtMoney(res.orderAmount)} (Sau giảm: ${fmtMoney(res.finalAmount)})`,
+          sheetName: 'GiaLapXepChong',
+          fileName: 'gia-lap-xep-chong-nd81.xlsx',
+          columns: [
+            { header: 'Mã ưu đãi', key: 'code', width: 20 },
+            { header: 'Chương trình / Rule', key: 'name', width: 28 },
+            { header: 'Nhóm / Cơ chế', key: 'mechanism', width: 16 },
+            { header: 'Kết quả', key: 'status', width: 18 },
+            { header: 'Giảm thực tế (đ)', key: 'discountApplied', width: 18 },
+            { header: 'Giải trình', key: 'reason', width: 38 }
+          ],
+          rows: simExportRows
+        })
+      : null,
+    onExportPdf: res
+      ? () => api.exportTablePdf({
+          title: 'KẾT QUẢ GIẢ LẬP GIỎ HÀNG & MA TRẬN XẾP CHỒNG NĐ 81',
+          subtitle: `Đơn gốc: ${fmtMoney(res.orderAmount)} · Giảm Voucher: ${fmtMoney(res.totalDiscount)} (${res.discountRatePct}%) · Thanh toán: ${fmtMoney(res.finalAmount)}`,
+          fileName: 'gia-lap-xep-chong-nd81.pdf',
+          columns: [
+            { header: 'Mã', key: 'code', width: 16 },
+            { header: 'Chương trình / Rule', key: 'name', width: 24 },
+            { header: 'Cơ chế', key: 'mechanism', width: 14 },
+            { header: 'Kết quả', key: 'status', width: 16 },
+            { header: 'Giảm (đ)', key: 'discountApplied', width: 14 },
+            { header: 'Giải trình', key: 'reason', width: 26 }
+          ],
+          rows: simExportRows
+        })
+      : null
+  }, [res, ruleEval])
 
   return (
     <>

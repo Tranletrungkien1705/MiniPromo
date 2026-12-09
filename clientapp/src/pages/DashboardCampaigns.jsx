@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, fmtMoney, fmtDate, fmtDateTime, CAMP_STATUSES, CHANNELS } from '../api'
 import { Icon, Badge, Flash, Field, Pager, Modal, Drawer, QrImg } from '../components/Ui'
-import { VinaWorkflowMap } from '../vinacore-ui'
+import { VinaWorkflowMap, useVinaPageExport } from '../vinacore-ui'
 import { EntryDetailDrawer } from './EntriesPlay'
 
 export function Dashboard() {
@@ -65,6 +65,12 @@ export function Dashboard() {
     })
   }
   useEffect(() => { load() }, [])
+
+  useVinaPageExport({
+    title: 'Bảng điều khiển Khuyến mãi & Ngân sách',
+    onExportExcel: () => api.exportPromoXlsx(),
+    onExportPdf: () => api.exportPromoPdf()
+  }, [])
 
   if (!d) return <div className="card muted">Đang tải tổng quan khuyến mãi…</div>
 
@@ -316,6 +322,40 @@ export function Campaigns() {
 
   const rows = data.items || []
 
+  useVinaPageExport({
+    title: 'Quản lý Chiến dịch Khuyến mãi & Ngân sách',
+    onExportExcel: () => api.exportTableXlsx({
+      title: 'Danh sách Chiến dịch Khuyến mãi & Ngân sách',
+      sheetName: 'ChienDichKM',
+      fileName: 'MiniPromo-Campaigns.xlsx',
+      columns: [
+        { header: 'Mã CD', key: 'code', width: 16 },
+        { header: 'Tên chiến dịch', key: 'name', width: 32 },
+        { header: 'Kênh', key: 'channel', width: 16 },
+        { header: 'Đã chi (đ)', key: 'budgetUsed', width: 18 },
+        { header: 'Trần ngân sách', key: 'budgetCap', width: 18 },
+        { header: 'Burn %', key: 'burnRatePct', width: 12 },
+        { header: 'Lượt chơi', key: 'plays', width: 12 },
+        { header: 'Trạng thái', key: 'statusText', width: 18 }
+      ],
+      rows
+    }),
+    onExportPdf: () => api.exportTablePdf({
+      title: 'DANH SÁCH CHIẾN DỊCH KHUYẾN MÃI & NGÂN SÁCH',
+      subtitle: `Trang ${data.page} · Tổng ${data.totalCount} chiến dịch`,
+      fileName: 'MiniPromo-Campaigns.pdf',
+      columns: [
+        { header: 'Mã CD', key: 'code', width: 14 },
+        { header: 'Tên chiến dịch', key: 'name', width: 28 },
+        { header: 'Kênh', key: 'channel', width: 14 },
+        { header: 'Đã chi', key: 'budgetUsed', width: 16 },
+        { header: 'Burn %', key: 'burnRatePct', width: 10 },
+        { header: 'Trạng thái', key: 'statusText', width: 16 }
+      ],
+      rows
+    })
+  }, [rows, data.page, data.totalCount])
+
   const del = async (e, c) => {
     e.stopPropagation()
     if (!confirm(`Xóa chiến dịch ${c.code} (${c.name})?`)) return
@@ -343,8 +383,6 @@ export function Campaigns() {
         <div className="card-header">
           <h1 className="card-title">Quản lý Chiến dịch Khuyến mãi & Ngân sách</h1>
           <div className="row" style={{ gap: 8 }}>
-            <button type="button" className="btn ghost sm" onClick={() => api.exportPromoXlsx().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="excel" size={14} /> Xuất Excel (.xlsx)</button>
-            <button type="button" className="btn ghost sm" onClick={() => api.exportPromoPdf().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="pdf" size={14} /> In / Tải PDF</button>
             <button type="button" className="btn sm" onClick={() => setFormCamp({})}><Icon name="plus" size={14} /> Tạo chiến dịch</button>
           </div>
         </div>

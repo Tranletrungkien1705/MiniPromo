@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { api, fmtMoney, fmtDateTime } from '../api'
 import { Icon, Badge, Flash, Field, Pager, Modal } from '../components/Ui'
+import { useVinaPageExport } from '../vinacore-ui'
 
 export default function FlashSalesBundlesPage() {
   const [tab, setTab] = useState('flash')
@@ -29,6 +30,84 @@ export default function FlashSalesBundlesPage() {
   }
 
   const allItems = (fsData.slots || []).flatMap(sl => (sl.items || []).map(it => ({ ...it, slotCode: sl.slotCode, slotName: sl.slotName })))
+  const bundleRows = bundles.items || []
+  const serialRows = serials.paged?.items || []
+
+  useVinaPageExport(
+    tab === 'flash'
+      ? {
+          title: 'Flash Sale & Giữ chỗ Tồn kho TTL',
+          onExportExcel: () => api.exportFlashSalesXlsx(),
+          onExportPdf: () => api.exportFlashSalesPdf()
+        }
+      : tab === 'bundles'
+        ? {
+            title: 'Danh mục Combo / Gói Khuyến mãi (Bundles)',
+            onExportExcel: () => api.exportTableXlsx({
+              title: 'Danh mục Combo & Gói Sản phẩm Khuyến mãi',
+              sheetName: 'ComboBundles',
+              fileName: 'minipromo-bundles.xlsx',
+              columns: [
+                { header: 'Mã Combo', key: 'bundleCode', width: 18 },
+                { header: 'Tên Combo', key: 'bundleName', width: 30 },
+                { header: 'Thành phần SKU', key: 'skuSummary', width: 28 },
+                { header: 'Giá lẻ gốc (đ)', key: 'regularPriceTotal', width: 16 },
+                { header: 'Giá bán Combo (đ)', key: 'bundlePrice', width: 16 },
+                { header: 'Tồn kho', key: 'stockQty', width: 12 },
+                { header: 'Đã bán', key: 'soldQty', width: 12 }
+              ],
+              rows: bundleRows
+            }),
+            onExportPdf: () => api.exportTablePdf({
+              title: 'DANH MỤC COMBO / GÓI KHUYẾN MÃI (BUNDLES)',
+              subtitle: `Tổng ${bundles.totalCount} gói Combo`,
+              fileName: 'minipromo-bundles.pdf',
+              columns: [
+                { header: 'Mã Combo', key: 'bundleCode', width: 16 },
+                { header: 'Tên Combo', key: 'bundleName', width: 26 },
+                { header: 'Thành phần', key: 'skuSummary', width: 24 },
+                { header: 'Giá lẻ', key: 'regularPriceTotal', width: 14 },
+                { header: 'Giá Combo', key: 'bundlePrice', width: 14 },
+                { header: 'Tồn', key: 'stockQty', width: 10 }
+              ],
+              rows: bundleRows
+            })
+          }
+        : {
+            title: 'Lô Tem Serial QR Chống giả',
+            onExportExcel: () => api.exportTableXlsx({
+              title: 'Danh sách Lô Phát hành Tem Serial QR',
+              sheetName: 'SerialBatches',
+              fileName: 'minipromo-serial-batches.xlsx',
+              columns: [
+                { header: 'Mã lô', key: 'batchCode', width: 18 },
+                { header: 'Tên lô', key: 'batchName', width: 28 },
+                { header: 'Tiền tố', key: 'prefix', width: 14 },
+                { header: 'Kênh', key: 'channel', width: 18 },
+                { header: 'Tổng tạo', key: 'totalCount', width: 12 },
+                { header: 'Đã phát', key: 'issuedCount', width: 12 },
+                { header: 'Đã quét', key: 'scannedCount', width: 12 }
+              ],
+              rows: serialRows
+            }),
+            onExportPdf: () => api.exportTablePdf({
+              title: 'DANH SÁCH LÔ TEM SERIAL QR CHỐNG GIẢ',
+              subtitle: `Tổng ${serials.paged?.totalCount || serialRows.length} lô tem Serial`,
+              fileName: 'minipromo-serial-batches.pdf',
+              columns: [
+                { header: 'Mã lô', key: 'batchCode', width: 16 },
+                { header: 'Tên lô', key: 'batchName', width: 26 },
+                { header: 'Tiền tố', key: 'prefix', width: 12 },
+                { header: 'Kênh', key: 'channel', width: 16 },
+                { header: 'Tổng', key: 'totalCount', width: 10 },
+                { header: 'Phát', key: 'issuedCount', width: 10 },
+                { header: 'Quét', key: 'scannedCount', width: 10 }
+              ],
+              rows: serialRows
+            })
+          },
+    [tab, bundleRows, bundles.totalCount, serialRows, serials.paged?.totalCount]
+  )
 
   return (
     <>
@@ -50,10 +129,6 @@ export default function FlashSalesBundlesPage() {
           <div className="card">
             <div className="card-header">
               <h1 className="card-title">Phân bổ Quota Flash Sale &amp; Giữ chỗ Chống Oversell (15 phút TTL)</h1>
-              <div className="row" style={{ gap: 8 }}>
-                <button type="button" className="btn ghost sm" onClick={() => api.exportFlashSalesXlsx().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="excel" size={14} /> Xuất Excel (.xlsx)</button>
-                <button type="button" className="btn ghost sm" onClick={() => api.exportFlashSalesPdf().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="pdf" size={14} /> In / Tải PDF</button>
-              </div>
             </div>
             <div className="table-wrap">
               <table>
@@ -117,8 +192,6 @@ export default function FlashSalesBundlesPage() {
           <div className="card-header">
             <h2 className="card-title">Danh mục Combo / Gói Sản phẩm Khuyến mãi (Bundles)</h2>
             <div className="row" style={{ gap: 8 }}>
-              <button type="button" className="btn ghost sm" onClick={() => api.exportFlashSalesXlsx().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="excel" size={14} /> Xuất Excel (.xlsx)</button>
-              <button type="button" className="btn ghost sm" onClick={() => api.exportFlashSalesPdf().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="pdf" size={14} /> In / Tải PDF</button>
               <button type="button" className="btn sm" onClick={() => setBundleModal({ bundleCode: '', bundleName: '', regularPriceTotal: 1500000, bundlePrice: 1190000, skuSummary: '', stockQty: 50, isActive: true })}><Icon name="plus" size={14} /> Thêm Combo</button>
             </div>
           </div>
@@ -151,7 +224,6 @@ export default function FlashSalesBundlesPage() {
           <div className="card-header">
             <h2 className="card-title">Lô Phát hành Tem Serial QR &amp; Trạng thái Quét (Issued → Scanned)</h2>
             <div className="row" style={{ gap: 8 }}>
-              <button type="button" className="btn ghost sm" onClick={() => api.exportFlashSalesXlsx().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="excel" size={14} /> Xuất Excel (.xlsx)</button>
               <button type="button" className="btn sm" onClick={() => setSerialModal({ batchName: 'Lô Tem Chiến dịch Mới', prefix: 'PR26', count: 20, channel: 'Tem cào QR' })}><Icon name="plus" size={14} /> Tạo Lô Serial</button>
             </div>
           </div>

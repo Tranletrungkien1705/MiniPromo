@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { api, fmtMoney, fmtDateTime, FRAUD_TYPES } from '../api'
 import { Icon, Badge, Flash, Field, Pager, Modal } from '../components/Ui'
+import { useVinaPageExport } from '../vinacore-ui'
 
 export function AntiFraud({ onChanged }) {
   const [tab, setTab] = useState('rules') // rules | blocked
@@ -33,6 +34,71 @@ export function AntiFraud({ onChanged }) {
     } catch (e) { setMsg({ ok: false, text: e.message }) }
   }
 
+  useVinaPageExport(
+    tab === 'rules'
+      ? {
+          title: 'Quy tắc Chống gian lận (Anti-Fraud Rules)',
+          onExportExcel: () => api.exportTableXlsx({
+            title: 'Quy tắc Chống gian lận Anti-Fraud',
+            fileName: 'anti-fraud-rules.xlsx',
+            columns: [
+              { header: 'Mã quy tắc', key: 'ruleCode', width: 16 },
+              { header: 'Tên quy tắc', key: 'ruleName', width: 32 },
+              { header: 'Loại kiểm soát', key: 'ruleTypeText', width: 26 },
+              { header: 'Ngưỡng tối đa', key: 'maxThreshold', width: 14 },
+              { header: 'Cửa sổ (giờ)', key: 'windowHours', width: 14 },
+              { header: 'Hành động', key: 'actionText', width: 16 }
+            ],
+            rows: rulesData.items || []
+          }),
+          onExportPdf: () => api.exportTablePdf({
+            title: 'QUY TẮC CHỐNG GIAN LẬN ANTI-FRAUD',
+            fileName: 'anti-fraud-rules.pdf',
+            columns: [
+              { header: 'Mã', key: 'ruleCode', width: 14 },
+              { header: 'Tên quy tắc', key: 'ruleName', width: 28 },
+              { header: 'Loại', key: 'ruleTypeText', width: 24 },
+              { header: 'Ngưỡng', key: 'maxThreshold', width: 10 },
+              { header: 'Hành động', key: 'actionText', width: 14 }
+            ],
+            rows: rulesData.items || []
+          })
+        }
+      : {
+          title: 'Nhật ký Lượt vi phạm bị chặn (Blocked Log)',
+          onExportExcel: () => api.exportTableXlsx({
+            title: 'Nhật ký Lượt vi phạm Anti-Fraud bị chặn',
+            fileName: 'anti-fraud-blocked-logs.xlsx',
+            columns: [
+              { header: 'Chiến dịch', key: 'campaignCode', width: 16 },
+              { header: 'Mã tem / Voucher', key: 'entryCode', width: 20 },
+              { header: 'SĐT', key: 'phone', width: 16 },
+              { header: 'Thiết bị / IP', key: 'deviceFingerprint', width: 22 },
+              { header: 'Quy tắc', key: 'ruleName', width: 26 },
+              { header: 'Hành động', key: 'actionTaken', width: 14 },
+              { header: 'Ngân sách bảo vệ (đ)', key: 'estimatedSavedValue', width: 18 },
+              { header: 'Lý do', key: 'reason', width: 36 }
+            ],
+            rows: blockedData.items || []
+          }),
+          onExportPdf: () => api.exportTablePdf({
+            title: 'NHẬT KÝ GIAN LẬN BỊ HỆ THỐNG CHẶN (BLOCKED ENTRIES)',
+            subtitle: `Trang ${blockedData.page} · Tổng ${blockedData.totalCount} lượt chặn`,
+            fileName: 'anti-fraud-blocked-logs.pdf',
+            columns: [
+              { header: 'Chiến dịch', key: 'campaignCode', width: 14 },
+              { header: 'Mã tem', key: 'entryCode', width: 16 },
+              { header: 'SĐT', key: 'phone', width: 14 },
+              { header: 'Quy tắc', key: 'ruleName', width: 22 },
+              { header: 'Hành động', key: 'actionTaken', width: 12 },
+              { header: 'Bảo vệ (đ)', key: 'estimatedSavedValue', width: 14 }
+            ],
+            rows: blockedData.items || []
+          })
+        },
+    [tab, rulesData, blockedData]
+  )
+
   return (
     <>
       <Flash msg={msg} />
@@ -46,31 +112,6 @@ export function AntiFraud({ onChanged }) {
           <div className="card-header">
             <h1 className="card-title">Cấu hình Quy tắc Chống gian lận theo SĐT, Thiết bị & Tần suất</h1>
             <div className="row" style={{ gap: 8 }}>
-              <button type="button" className="btn ghost sm" onClick={() => api.exportTableXlsx({
-                title: 'Quy tắc Chống gian lận Anti-Fraud',
-                fileName: 'anti-fraud-rules.xlsx',
-                columns: [
-                  { header: 'Mã quy tắc', key: 'ruleCode', width: 16 },
-                  { header: 'Tên quy tắc', key: 'ruleName', width: 32 },
-                  { header: 'Loại kiểm soát', key: 'ruleTypeText', width: 26 },
-                  { header: 'Ngưỡng tối đa', key: 'maxThreshold', width: 14 },
-                  { header: 'Cửa sổ (giờ)', key: 'windowHours', width: 14 },
-                  { header: 'Hành động', key: 'actionText', width: 16 }
-                ],
-                rows: rulesData.items || []
-              }).catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="excel" size={14} /> Xuất Excel (.xlsx)</button>
-              <button type="button" className="btn ghost sm" onClick={() => api.exportTablePdf({
-                title: 'QUY TẮC CHỐNG GIAN LẬN ANTI-FRAUD',
-                fileName: 'anti-fraud-rules.pdf',
-                columns: [
-                  { header: 'Mã', key: 'ruleCode', width: 14 },
-                  { header: 'Tên quy tắc', key: 'ruleName', width: 28 },
-                  { header: 'Loại', key: 'ruleTypeText', width: 24 },
-                  { header: 'Ngưỡng', key: 'maxThreshold', width: 10 },
-                  { header: 'Hành động', key: 'actionText', width: 14 }
-                ],
-                rows: rulesData.items || []
-              }).catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="pdf" size={14} /> In / Tải PDF</button>
               <button type="button" className="btn sm" onClick={() => setModalRule({})}><Icon name="plus" size={14} /> Thêm quy tắc</button>
             </div>
           </div>
@@ -203,6 +244,7 @@ function RuleModal({ initial, onClose, onSaved }) {
 }
 
 export function PromoBi() {
+  const [tab, setTab] = useState('roi') // roi | ledger
   const [bi, setBi] = useState(null)
   const [deep, setDeep] = useState(null)
   const [ledger, setLedger] = useState({ items: [], totalCount: 0, page: 1, pageSize: 15, totalPages: 1 })
@@ -222,6 +264,21 @@ export function PromoBi() {
     loadLedgers(1, 15)
   }, [])
 
+  useVinaPageExport(
+    tab === 'ledger'
+      ? {
+          title: 'Sổ cái Biến động Ngân sách Khuyến mãi (Budget Ledger)',
+          onExportExcel: () => api.exportBudgetLedgersXlsx(),
+          onExportPdf: () => api.exportBudgetLedgersPdf()
+        }
+      : {
+          title: 'Báo cáo ROI Khuyến mãi, Kênh & Phễu Voucher BI',
+          onExportExcel: () => api.exportBiExcel(),
+          onExportPdf: () => api.exportBiPdf()
+        },
+    [tab]
+  )
+
   if (err) return <Flash msg={{ ok: false, text: err }} />
   if (!bi) return <div className="card muted">Đang tổng hợp báo cáo ROI &amp; Redemption BI…</div>
 
@@ -231,6 +288,15 @@ export function PromoBi() {
 
   return (
     <>
+      <div className="tabs">
+        <button type="button" className={`tab-btn ${tab === 'roi' ? 'active' : ''}`} onClick={() => setTab('roi')}>
+          1. Phễu Voucher, Kênh &amp; Phân tích ROI
+        </button>
+        <button type="button" className={`tab-btn ${tab === 'ledger' ? 'active' : ''}`} onClick={() => setTab('ledger')}>
+          2. Sổ cái Ngân sách (Budget Ledger · {ledger.totalCount})
+        </button>
+      </div>
+
       <div className="kpi-grid">
         <div className="kpi">
           <div className="kpi-top"><span className="kpi-label">Ngân sách đã chi &amp; Burn-rate</span><div className="kpi-icon"><Icon name="bar" size={17} /></div></div>
@@ -254,124 +320,120 @@ export function PromoBi() {
         </div>
       </div>
 
-      {fn && (
-        <div className="card">
-          <div className="card-header">
-            <h2 className="card-title">Phễu Chuyển đổi Voucher, Tem Serial &amp; Flash Sale Sell-through</h2>
-            <span className="badge primary">Sell-through Flash Sale: {fn.flashSaleSellThroughPct}%</span>
-          </div>
-          <div className="dl">
-            <div className="dl-item"><span className="k">Voucher đã phát hành</span><span className="v tnum">{fn.voucherGenerated}</span></div>
-            <div className="dl-item"><span className="k">Voucher khả dụng</span><span className="v tnum">{fn.voucherUnused}</span></div>
-            <div className="dl-item"><span className="k">Voucher đã đổi (Redeemed)</span><span className="v tnum" style={{ color: 'var(--ok)' }}>{fn.voucherRedeemed}</span></div>
-            <div className="dl-item"><span className="k">Thu hồi (Voided)</span><span className="v tnum">{fn.voucherVoided}</span></div>
-            <div className="dl-item"><span className="k">Serial QR đã phát / quét</span><span className="v tnum">{fn.serialIssued} / {fn.serialScanned}</span></div>
-          </div>
-        </div>
-      )}
+      {tab === 'roi' ? (
+        <>
+          {fn && (
+            <div className="card">
+              <div className="card-header">
+                <h2 className="card-title">Phễu Chuyển đổi Voucher, Tem Serial &amp; Flash Sale Sell-through</h2>
+                <span className="badge primary">Sell-through Flash Sale: {fn.flashSaleSellThroughPct}%</span>
+              </div>
+              <div className="dl">
+                <div className="dl-item"><span className="k">Voucher đã phát hành</span><span className="v tnum">{fn.voucherGenerated}</span></div>
+                <div className="dl-item"><span className="k">Voucher khả dụng</span><span className="v tnum">{fn.voucherUnused}</span></div>
+                <div className="dl-item"><span className="k">Voucher đã đổi (Redeemed)</span><span className="v tnum" style={{ color: 'var(--ok)' }}>{fn.voucherRedeemed}</span></div>
+                <div className="dl-item"><span className="k">Thu hồi (Voided)</span><span className="v tnum">{fn.voucherVoided}</span></div>
+                <div className="dl-item"><span className="k">Serial QR đã phát / quét</span><span className="v tnum">{fn.serialIssued} / {fn.serialScanned}</span></div>
+              </div>
+            </div>
+          )}
 
-      <div className="charts-grid">
-        <div className="card">
-          <div className="card-header">
-            <h1 className="card-title">So sánh GMV vs Chi phí Khuyến mãi theo Chiến dịch</h1>
-            <div className="row" style={{ gap: 6 }}>
-              <button type="button" className="btn ghost xs" onClick={() => api.exportBiExcel().catch(e => alert(e.message))}><Icon name="excel" size={13} /> Excel BI</button>
-              <button type="button" className="btn ghost xs" onClick={() => api.exportBiPdf().catch(e => alert(e.message))}><Icon name="pdf" size={13} /> PDF BI</button>
+          <div className="charts-grid">
+            <div className="card">
+              <div className="card-header">
+                <h1 className="card-title">So sánh GMV vs Chi phí Khuyến mãi theo Chiến dịch</h1>
+              </div>
+              <svg viewBox="0 0 460 190" style={{ width: '100%', height: 190 }}>
+                {(bi.campaignRoi || []).slice(0, 6).map((c, i) => {
+                  const y = 10 + i * 30
+                  const wGmv = Math.max(8, (c.estimatedGmv / maxGmv) * 200)
+                  const wCost = Math.max(4, (c.totalPromoCost / maxGmv) * 200)
+                  return (
+                    <g key={c.id}>
+                      <text x="4" y={y + 14} fontSize="11" fill="#334155" fontWeight="600">{c.code}</text>
+                      <rect x="115" y={y + 2} width={wGmv} height="9" rx="3" fill="#b45309" />
+                      <rect x="115" y={y + 13} width={wCost} height="6" rx="2" fill="#059669" />
+                      <text x="325" y={y + 13} fontSize="11" fill="#0f172a" fontWeight="700" className="tnum">{c.roiMultiplier}x · {fmtMoney(c.estimatedGmv)}</text>
+                    </g>
+                  )
+                })}
+              </svg>
+            </div>
+
+            <div className="card">
+              <div className="card-header"><h2 className="card-title">Hiệu quả theo Kênh bán (Channel Redemption)</h2></div>
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>Kênh bán</th><th className="right">CD</th><th className="right">Redeem %</th><th className="right">Chi phí</th><th className="right">ROI</th></tr></thead>
+                  <tbody>
+                    {(bi.byChannel || []).map(ch => (
+                      <tr key={ch.channel}>
+                        <td><strong>{ch.channel}</strong></td>
+                        <td className="right tnum">{ch.campaigns}</td>
+                        <td className="right tnum">{ch.redemptionRatePct}%</td>
+                        <td className="right tnum">{fmtMoney(ch.promoCost)}</td>
+                        <td className="right tnum" style={{ color: 'var(--ok)', fontWeight: 700 }}>{ch.roiMultiplier}x</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
-          <svg viewBox="0 0 460 190" style={{ width: '100%', height: 190 }}>
-            {(bi.campaignRoi || []).slice(0, 6).map((c, i) => {
-              const y = 10 + i * 30
-              const wGmv = Math.max(8, (c.estimatedGmv / maxGmv) * 200)
-              const wCost = Math.max(4, (c.totalPromoCost / maxGmv) * 200)
-              return (
-                <g key={c.id}>
-                  <text x="4" y={y + 14} fontSize="11" fill="#334155" fontWeight="600">{c.code}</text>
-                  <rect x="115" y={y + 2} width={wGmv} height="9" rx="3" fill="#b45309" />
-                  <rect x="115" y={y + 13} width={wCost} height="6" rx="2" fill="#059669" />
-                  <text x="325" y={y + 13} fontSize="11" fill="#0f172a" fontWeight="700" className="tnum">{c.roiMultiplier}x · {fmtMoney(c.estimatedGmv)}</text>
-                </g>
-              )
-            })}
-          </svg>
-        </div>
 
+          <div className="card">
+            <div className="card-header">
+              <h2 className="card-title">Bảng phân tích ROI, Burn-rate &amp; Redemption chi tiết từng Chiến dịch</h2>
+              <span className="muted">GMV / Tổng chi phí KM (Giải thưởng + Voucher đã đổi)</span>
+            </div>
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Mã CD</th><th>Tên chiến dịch</th><th>Kênh</th><th>Trạng thái</th><th className="right">Đã chi</th><th className="right">Burn %</th><th className="right">GMV ước tính</th><th className="right">ROI</th><th className="right">Redeem Voucher %</th></tr></thead>
+                <tbody>
+                  {(bi.campaignRoi || []).map(c => (
+                    <tr key={c.id}>
+                      <td className="mono" style={{ fontWeight: 700 }}>{c.code}</td>
+                      <td><div className="cell-ellipsis" style={{ fontWeight: 600 }}>{c.name}</div></td>
+                      <td><span className="pill">{c.channel}</span></td>
+                      <td><Badge text={c.statusText} css={c.statusCss} /></td>
+                      <td className="right tnum">{fmtMoney(c.totalPromoCost)}</td>
+                      <td className="right tnum" style={{ color: c.burnRatePct >= 100 ? 'var(--err)' : c.burnRatePct >= 80 ? 'var(--warn)' : 'var(--ok)', fontWeight: 700 }}>{c.burnRatePct}%</td>
+                      <td className="right tnum" style={{ fontWeight: 600 }}>{fmtMoney(c.estimatedGmv)}</td>
+                      <td className="right tnum" style={{ color: 'var(--ok)', fontWeight: 700 }}>{c.roiMultiplier}x</td>
+                      <td className="right tnum">{c.redemptionRatePct}% ({c.vouchersRedeemed}/{c.vouchersTotal})</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      ) : (
         <div className="card">
-          <div className="card-header"><h2 className="card-title">Hiệu quả theo Kênh bán (Channel Redemption)</h2></div>
+          <div className="card-header">
+            <h2 className="card-title">Sổ cái Ngân sách Khuyến mãi (Budget Burn Ledger · {ledger.totalCount})</h2>
+          </div>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Kênh bán</th><th className="right">CD</th><th className="right">Redeem %</th><th className="right">Chi phí</th><th className="right">ROI</th></tr></thead>
+              <thead><tr><th>Thời điểm</th><th>Chiến dịch</th><th>Loại bút toán</th><th>Tham chiếu</th><th className="right">Số tiền</th><th className="right">Số dư còn</th><th>Diễn giải</th></tr></thead>
               <tbody>
-                {(bi.byChannel || []).map(ch => (
-                  <tr key={ch.channel}>
-                    <td><strong>{ch.channel}</strong></td>
-                    <td className="right tnum">{ch.campaigns}</td>
-                    <td className="right tnum">{ch.redemptionRatePct}%</td>
-                    <td className="right tnum">{fmtMoney(ch.promoCost)}</td>
-                    <td className="right tnum" style={{ color: 'var(--ok)', fontWeight: 700 }}>{ch.roiMultiplier}x</td>
+                {(ledger.items || []).map(l => (
+                  <tr key={l.id}>
+                    <td className="tnum muted">{fmtDateTime(l.createdAt)}</td>
+                    <td className="mono"><strong>{l.campaignCode}</strong></td>
+                    <td><Badge text={l.entryType} css={l.entryType === 'FreezeAlert' ? 'danger' : l.entryType === 'Reserve' ? 'warning' : l.entryType === 'Refund' ? 'info' : 'success'} /></td>
+                    <td className="mono">{l.refCode}</td>
+                    <td className="right tnum">{fmtMoney(l.amount)}</td>
+                    <td className="right tnum">{fmtMoney(l.balanceAfter)}</td>
+                    <td>{l.note}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          <Pager page={ledger.page} pageSize={ledger.pageSize} totalCount={ledger.totalCount} totalPages={ledger.totalPages} onPage={p => loadLedgers(p, ledger.pageSize)} onPageSize={ps => loadLedgers(1, ps)} />
         </div>
-      </div>
-
-      <div className="card">
-        <div className="card-header">
-          <h2 className="card-title">Bảng phân tích ROI, Burn-rate &amp; Redemption chi tiết từng Chiến dịch</h2>
-          <span className="muted">GMV / Tổng chi phí KM (Giải thưởng + Voucher đã đổi)</span>
-        </div>
-        <div className="table-wrap">
-          <table>
-            <thead><tr><th>Mã CD</th><th>Tên chiến dịch</th><th>Kênh</th><th>Trạng thái</th><th className="right">Đã chi</th><th className="right">Burn %</th><th className="right">GMV ước tính</th><th className="right">ROI</th><th className="right">Redeem Voucher %</th></tr></thead>
-            <tbody>
-              {(bi.campaignRoi || []).map(c => (
-                <tr key={c.id}>
-                  <td className="mono" style={{ fontWeight: 700 }}>{c.code}</td>
-                  <td><div className="cell-ellipsis" style={{ fontWeight: 600 }}>{c.name}</div></td>
-                  <td><span className="pill">{c.channel}</span></td>
-                  <td><Badge text={c.statusText} css={c.statusCss} /></td>
-                  <td className="right tnum">{fmtMoney(c.totalPromoCost)}</td>
-                  <td className="right tnum" style={{ color: c.burnRatePct >= 100 ? 'var(--err)' : c.burnRatePct >= 80 ? 'var(--warn)' : 'var(--ok)', fontWeight: 700 }}>{c.burnRatePct}%</td>
-                  <td className="right tnum" style={{ fontWeight: 600 }}>{fmtMoney(c.estimatedGmv)}</td>
-                  <td className="right tnum" style={{ color: 'var(--ok)', fontWeight: 700 }}>{c.roiMultiplier}x</td>
-                  <td className="right tnum">{c.redemptionRatePct}% ({c.vouchersRedeemed}/{c.vouchersTotal})</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="card-header">
-          <h2 className="card-title">Sổ cái Ngân sách Khuyến mãi (Budget Burn Ledger · {ledger.totalCount})</h2>
-          <div className="row" style={{ gap: 6 }}>
-            <button type="button" className="btn ghost xs" onClick={() => api.exportBudgetLedgersXlsx().catch(e => alert(e.message))}><Icon name="excel" size={13} /> Xuất Excel (.xlsx)</button>
-            <button type="button" className="btn ghost xs" onClick={() => api.exportBudgetLedgersPdf().catch(e => alert(e.message))}><Icon name="pdf" size={13} /> In / Tải PDF</button>
-          </div>
-        </div>
-        <div className="table-wrap">
-          <table>
-            <thead><tr><th>Thời điểm</th><th>Chiến dịch</th><th>Loại bút toán</th><th>Tham chiếu</th><th className="right">Số tiền</th><th className="right">Số dư còn</th><th>Diễn giải</th></tr></thead>
-            <tbody>
-              {(ledger.items || []).map(l => (
-                <tr key={l.id}>
-                  <td className="tnum muted">{fmtDateTime(l.createdAt)}</td>
-                  <td className="mono"><strong>{l.campaignCode}</strong></td>
-                  <td><Badge text={l.entryType} css={l.entryType === 'FreezeAlert' ? 'danger' : l.entryType === 'Reserve' ? 'warning' : l.entryType === 'Refund' ? 'info' : 'success'} /></td>
-                  <td className="mono">{l.refCode}</td>
-                  <td className="right tnum">{fmtMoney(l.amount)}</td>
-                  <td className="right tnum">{fmtMoney(l.balanceAfter)}</td>
-                  <td>{l.note}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <Pager page={ledger.page} pageSize={ledger.pageSize} totalCount={ledger.totalCount} totalPages={ledger.totalPages} onPage={p => loadLedgers(p, ledger.pageSize)} onPageSize={ps => loadLedgers(1, ps)} />
-      </div>
+      )}
     </>
   )
 }
@@ -390,6 +452,34 @@ export function Orgs({ onSwitched }) {
     setData(r.data)
   }
   useEffect(() => { load(page, pageSize) }, [page, pageSize])
+
+  const orgRows = data.items || []
+  useVinaPageExport({
+    title: 'Quản trị Tổ chức & Multi-Tenant',
+    onExportExcel: () => api.exportTableXlsx({
+      title: 'Danh sách Tổ chức Multi-Tenant',
+      fileName: 'orgs-minipromo.xlsx',
+      columns: [
+        { header: 'Mã Org', key: 'code', width: 16 },
+        { header: 'Tên tổ chức', key: 'name', width: 32 },
+        { header: 'MST', key: 'taxCode', width: 16 },
+        { header: 'Phạm vi kênh', key: 'channelScope', width: 20 }
+      ],
+      rows: orgRows
+    }),
+    onExportPdf: () => api.exportTablePdf({
+      title: 'DANH SÁCH TỔ CHỨC & MULTI-TENANT MINIPROMO',
+      subtitle: `Trang ${data.page} · Tổng ${data.totalCount} tổ chức`,
+      fileName: 'orgs-minipromo.pdf',
+      columns: [
+        { header: 'Mã Org', key: 'code', width: 16 },
+        { header: 'Tên tổ chức', key: 'name', width: 30 },
+        { header: 'MST', key: 'taxCode', width: 16 },
+        { header: 'Phạm vi kênh', key: 'channelScope', width: 20 }
+      ],
+      rows: orgRows
+    })
+  }, [orgRows, data.page, data.totalCount])
 
   const switchTo = async (id) => {
     try {
@@ -426,12 +516,6 @@ export function Orgs({ onSwitched }) {
           <div className="row" style={{ gap: 8 }}>
             <input style={{ width: 220 }} placeholder="Tìm tên/mã tổ chức..." value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && (setPage(1), load(1, pageSize))} />
             <button type="button" className="btn ghost sm" onClick={() => { setPage(1); load(1, pageSize) }}><Icon name="search" size={14} /></button>
-            <button type="button" className="btn ghost sm" onClick={() => api.exportTableXlsx({
-              title: 'Danh sách Tổ chức Multi-Tenant',
-              fileName: 'orgs-minipromo.xlsx',
-              columns: [{ header: 'Mã', key: 'code', width: 16 }, { header: 'Tên tổ chức', key: 'name', width: 32 }, { header: 'MST', key: 'taxCode', width: 16 }, { header: 'Kênh', key: 'channelScope', width: 20 }],
-              rows: data.items || []
-            }).catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="excel" size={14} /> Xuất Excel (.xlsx)</button>
           </div>
         </div>
         <div className="table-wrap">
