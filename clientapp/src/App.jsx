@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Routes, Route, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from './api'
 import { Icon, Modal } from './components/Ui'
-import { VinaCopilotDrawer, VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui'
+import { VinaAppRail, VinaCopilotDrawer, VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui'
 import { Dashboard, Campaigns } from './pages/DashboardCampaigns'
 import { Entries, Play } from './pages/EntriesPlay'
 import { Vouchers, CartSimulator } from './pages/VouchersSimulator'
@@ -254,7 +254,9 @@ function Layout({ orgState }) {
   }
 
   return (
-    <div className={`vc-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
+    <div style={{ display: 'flex', flexDirection: 'row', minHeight: '100vh', width: '100%' }}>
+    <VinaAppRail activeKey="CSKH" userInitial={(session?.name || session?.email || 'U').trim().charAt(0).toUpperCase()} />
+    <div className={`vc-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`} style={{ flex: 1, minWidth: 0 }}>
       <header className="vc-topbar">
         <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
           <button
@@ -285,7 +287,7 @@ function Layout({ orgState }) {
 
         <div className="vc-top-context">
           <span className="vc-top-context-group">{activeMod.label}</span>
-          <span style={{ color: 'rgba(255,255,255,0.45)' }}>/</span>
+          <span style={{ color: '#94a3b8' }}>/</span>
           <strong>{activeSub?.label}</strong>
         </div>
 
@@ -483,6 +485,7 @@ function Layout({ orgState }) {
           </div>
         </div>
       )}
+    </div>
     </div>
   )
 }
