@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Routes, Route, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from './api'
 import { Icon, Modal } from './components/Ui'
-import { VinaAppRail, VinaCopilotDrawer, VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui'
+import { VinaAppRail, VinaLanguageSwitcher, VinaCopilotDrawer, VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui'
 import { Dashboard, Campaigns } from './pages/DashboardCampaigns'
 import { Entries, Play } from './pages/EntriesPlay'
 import { Vouchers, CartSimulator } from './pages/VouchersSimulator'
@@ -58,7 +58,7 @@ const EXPORT_BLOCKED_PREFIXES = ['/simulator', '/play']
 function Layout({ orgState }) {
   const loc = useLocation()
   const nav = useNavigate()
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 900)
   const [ssoError, setSsoError] = useState(() => new URLSearchParams(window.location.search).get('sso_error') || '')
   const [openGroups, setOpenGroups] = useState([]) // mặc định đóng hết nhóm menu
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
@@ -287,6 +287,7 @@ function Layout({ orgState }) {
         </div>
 
         <div className="vc-top-right">
+          <VinaLanguageSwitcher />
           {orgState.items?.length > 0 && (
             <select
               aria-label="Chuyển tổ chức"

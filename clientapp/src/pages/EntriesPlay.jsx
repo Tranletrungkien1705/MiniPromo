@@ -141,6 +141,37 @@ export function EntryDetailDrawer({ entry, onClose, onChanged }) {
   )
 }
 
+// Fingerprint thiết bị ổn định (hash UA + màn hình + múi giờ + ngôn ngữ + canvas), không dùng số ngẫu nhiên.
+function computeDeviceFingerprint() {
+  try {
+    let canvasSig = ''
+    try {
+      const cv = document.createElement('canvas')
+      const ctx = cv.getContext('2d')
+      ctx.textBaseline = 'top'
+      ctx.font = "14px 'Arial'"
+      ctx.fillText('MiniPromo-fp-✓', 2, 2)
+      canvasSig = cv.toDataURL()
+    } catch { /* canvas bị chặn */ }
+    const raw = [
+      navigator.userAgent, navigator.language, navigator.platform || '',
+      screen.width + 'x' + screen.height + 'x' + screen.colorDepth,
+      new Date().getTimezoneOffset(), navigator.hardwareConcurrency || '', canvasSig
+    ].join('||')
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw.charCodeAt(i)
+      h1 = Math.imul(h1 ^ ch, 2654435761)
+      h2 = Math.imul(h2 ^ ch, 1597334677)
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
+    return 'FP-' + (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0')
+  } catch {
+    return ''
+  }
+}
+
 export function Play() {
   const { code: routeCode } = useParams()
   const [searchParams] = useSearchParams()
@@ -152,7 +183,7 @@ export function Play() {
     code: '',
     name: '',
     phone: '',
-    deviceFingerprint: 'WEB-SPA-' + Math.floor(1000 + Math.random() * 8999)
+    deviceFingerprint: computeDeviceFingerprint()
   })
   const [res, setRes] = useState(null)
   const [err, setErr] = useState(null)
@@ -231,7 +262,7 @@ export function Play() {
             </Field>
             <Field label="Họ tên khách hàng"><input placeholder="VD: Nguyễn Văn An" value={f.name} onChange={e => up('name', e.target.value)} /></Field>
             <Field label="Số điện thoại (kiểm soát Anti-Fraud)"><input placeholder="VD: 0903112233" value={f.phone} onChange={e => up('phone', e.target.value)} /></Field>
-            <Field label="Device Fingerprint"><input value={f.deviceFingerprint} onChange={e => up('deviceFingerprint', e.target.value)} /></Field>
+            <Field label="Device Fingerprint"><input value={f.deviceFingerprint} readOnly title="Tự động nhận diện từ thiết bị" /></Field>
           </div>
           <div className="row" style={{ marginTop: 14, justifyContent: 'space-between' }}>
             <button type="button" className="btn sm" onClick={doPlay}><Icon name="spark" size={14} /> Quay số trúng thưởng</button>
