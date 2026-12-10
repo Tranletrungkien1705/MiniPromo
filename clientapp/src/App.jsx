@@ -16,36 +16,36 @@ const MODULES = [
     key: 'setup', label: 'Đầu vào & Thiết lập', icon: 'flag', path: '/campaigns',
     match: (p) => p.startsWith('/masters/orgs') || p.startsWith('/campaigns') || p.startsWith('/rules') || p.startsWith('/flash-sales'),
     subs: [
-      { to: '/masters/orgs', label: 'Tổ chức, Kênh & Multi-Tenant', icon: 'org', group: 'Tầng 1 · Đầu vào & Thiết lập (B1–B2)' },
-      { to: '/campaigns', label: 'Chiến dịch & Trần Ngân sách', icon: 'flag', group: 'Tầng 1 · Đầu vào & Thiết lập (B1–B2)' },
-      { to: '/rules', label: 'Quy tắc & Ma trận Stacking', icon: 'list', group: 'Tầng 1 · Đầu vào & Thiết lập (B1–B2)' },
-      { to: '/flash-sales', label: 'Flash Sale, Combo & Serial', icon: 'spark', group: 'Tầng 1 · Đầu vào & Thiết lập (B1–B2)' }
+      { to: '/masters/orgs', label: 'Tổ chức, Kênh & Multi-Tenant', icon: 'org', group: 'Chuẩn bị chương trình' },
+      { to: '/campaigns', label: 'Chiến dịch & Trần Ngân sách', icon: 'flag', group: 'Chuẩn bị chương trình' },
+      { to: '/rules', label: 'Quy tắc & Ma trận Stacking', icon: 'list', group: 'Chuẩn bị chương trình' },
+      { to: '/flash-sales', label: 'Flash Sale, Combo & Serial', icon: 'spark', group: 'Chuẩn bị chương trình' }
     ]
   },
   {
     key: 'issue', label: 'Duyệt NĐ81 & Phát hành', icon: 'ticket', path: '/vouchers',
     match: (p) => p.startsWith('/legal-claims') || p.startsWith('/vouchers') || p.toLowerCase().startsWith('/play'),
     subs: [
-      { to: '/legal-claims', label: 'MarginGuard & Sở Công Thương NĐ81', icon: 'award', group: 'Tầng 2 · Duyệt NĐ81 & Phát hành (B3–B4)' },
-      { to: '/vouchers', label: 'Kho & Lô phát hành Voucher', icon: 'ticket', group: 'Tầng 2 · Duyệt NĐ81 & Phát hành (B3–B4)' },
-      { to: '/play', label: 'Cổng quay thưởng Tem QR', icon: 'spark', group: 'Tầng 2 · Duyệt NĐ81 & Phát hành (B3–B4)' }
+      { to: '/legal-claims', label: 'MarginGuard & Sở Công Thương NĐ81', icon: 'award', group: 'Duyệt & Phát hành' },
+      { to: '/vouchers', label: 'Kho & Lô phát hành Voucher', icon: 'ticket', group: 'Duyệt & Phát hành' },
+      { to: '/play', label: 'Cổng quay thưởng Tem QR', icon: 'spark', group: 'Duyệt & Phát hành' }
     ]
   },
   {
     key: 'control', label: 'Anti-Fraud & Kiểm soát', icon: 'shield', path: '/anti-fraud',
     match: (p) => p.startsWith('/anti-fraud') || p.startsWith('/entries') || p.startsWith('/simulator'),
     subs: [
-      { to: '/anti-fraud', label: 'Anti-Fraud & Giữ chỗ Tồn kho', icon: 'shield', group: 'Tầng 3 · Anti-Fraud & Kiểm soát (B5–B6)' },
-      { to: '/entries', label: 'Lịch sử lượt chơi & Trao thưởng', icon: 'list', group: 'Tầng 3 · Anti-Fraud & Kiểm soát (B5–B6)' },
-      { to: '/simulator', label: 'Giả lập Xếp chồng NĐ81', icon: 'cart', group: 'Tầng 3 · Anti-Fraud & Kiểm soát (B5–B6)' }
+      { to: '/anti-fraud', label: 'Anti-Fraud & Giữ chỗ Tồn kho', icon: 'shield', group: 'Chống gian lận & Kiểm soát' },
+      { to: '/entries', label: 'Lịch sử lượt chơi & Trao thưởng', icon: 'list', group: 'Chống gian lận & Kiểm soát' },
+      { to: '/simulator', label: 'Giả lập Xếp chồng NĐ81', icon: 'cart', group: 'Chống gian lận & Kiểm soát' }
     ]
   },
   {
     key: 'overview', label: 'Quản trị & Báo cáo ROI', icon: 'dash', path: '/',
     match: (p) => p === '/' || p.startsWith('/reports'),
     subs: [
-      { to: '/', label: 'Bảng điều khiển (Pipeline 7 bước)', icon: 'dash', end: true, group: 'Tầng 4 · Quản trị & Báo cáo ROI (B7)' },
-      { to: '/reports', label: 'Phễu Voucher, Sổ cái & ROI BI', icon: 'bar', group: 'Tầng 4 · Quản trị & Báo cáo ROI (B7)' }
+      { to: '/', label: 'Bảng điều khiển tổng quan', icon: 'dash', end: true, group: 'Tổng quan & Báo cáo' },
+      { to: '/reports', label: 'Phễu Voucher, Sổ cái & ROI BI', icon: 'bar', group: 'Tổng quan & Báo cáo' }
     ]
   }
 ]
@@ -60,7 +60,7 @@ function Layout({ orgState }) {
   const nav = useNavigate()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [ssoError, setSsoError] = useState(() => new URLSearchParams(window.location.search).get('sso_error') || '')
-  const [openGroups, setOpenGroups] = useState(() => [(findSub(loc.pathname) || ALL_SUBS[0]).group])
+  const [openGroups, setOpenGroups] = useState([]) // mặc định đóng hết nhóm menu
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [subFilter, setSubFilter] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
@@ -148,11 +148,6 @@ function Layout({ orgState }) {
 
   const activeMod = useMemo(() => MODULES.find(m => m.match(loc.pathname)) || MODULES[0], [loc.pathname])
   const activeSub = useMemo(() => ALL_SUBS.find(s => loc.pathname === s.to || (s.to !== '/' && loc.pathname.toLowerCase().startsWith(s.to.toLowerCase()))) || activeMod.subs[0], [activeMod, loc.pathname])
-
-  useEffect(() => {
-    const g = (findSub(loc.pathname) || activeSub)?.group
-    if (g) setOpenGroups(cur => (cur.includes(g) ? cur : [...cur, g]))
-  }, [loc.pathname, activeSub])
 
   const toggleGroup = (g) => setOpenGroups(cur => (cur.includes(g) ? cur.filter(x => x !== g) : [...cur, g]))
 
