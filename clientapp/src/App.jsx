@@ -72,10 +72,10 @@ function Layout({ orgState }) {
     email: null,
     tenant: null,
     roles: [],
-    ssoAuthority: 'https://minisso.onrender.com',
+    ssoAuthority: 'https://minisso-pw2f.onrender.com',
     ssoLoginUrl: '/api/auth/sso/login',
-    ssoRegisterUrl: 'https://minisso.onrender.com/register',
-    ssoPortalUrl: 'https://minisso.onrender.com/portal'
+    ssoRegisterUrl: 'https://minisso-pw2f.onrender.com/register',
+    ssoPortalUrl: 'https://minisso-pw2f.onrender.com/portal'
   })
   const [sessionModalOpen, setSessionModalOpen] = useState(false)
   const [flashMsg, setFlashMsg] = useState(null)
@@ -217,7 +217,7 @@ function Layout({ orgState }) {
     }
   }
 
-  const ssoAuthority = session?.ssoAuthority || 'https://minisso.onrender.com'
+  const ssoAuthority = session?.ssoAuthority || 'https://minisso-pw2f.onrender.com'
   const ssoPortalUrl = session?.ssoPortalUrl || `${ssoAuthority}/portal`
   const copilotRoleLabel = (session?.authenticated && session?.roles?.length) ? session.roles.join(', ') : 'Trade Marketing · Brand Mgr · Admin'
 
@@ -239,7 +239,7 @@ function Layout({ orgState }) {
           </p>
           <div style={{ display: 'grid', gap: 10 }}>
             <button type="button" className="btn" onClick={startSsoLogin}>Đăng nhập tập trung qua MiniSSO</button>
-            <a href="https://minisso.onrender.com/register" target="_blank" rel="noreferrer" style={{ color: 'var(--brand)', fontWeight: 600 }}>
+            <a href="https://minisso-pw2f.onrender.com/register" target="_blank" rel="noreferrer" style={{ color: 'var(--brand)', fontWeight: 600 }}>
               Đăng ký tài khoản mới
             </a>
           </div>
