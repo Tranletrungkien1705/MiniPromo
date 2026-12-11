@@ -2,7 +2,15 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Routes, Route, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from './api'
 import { Icon, Modal } from './components/Ui'
-import { VinaAppRail, VinaLanguageSwitcher, VinaCopilotDrawer, VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui'
+import {
+  VinaAppSwitcherButton,
+  VinaNotifBell,
+  VinaRowDetailHost,
+  VinaLanguageSwitcher,
+  VinaCopilotDrawer,
+  VinaPageExportProvider,
+  useVinaPageExportContext
+} from './vinacore-ui'
 import { Dashboard, Campaigns } from './pages/DashboardCampaigns'
 import { Entries, Play } from './pages/EntriesPlay'
 import { Vouchers, CartSimulator } from './pages/VouchersSimulator'
@@ -58,9 +66,9 @@ const EXPORT_BLOCKED_PREFIXES = ['/simulator', '/play']
 function Layout({ orgState }) {
   const loc = useLocation()
   const nav = useNavigate()
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 900)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [ssoError, setSsoError] = useState(() => new URLSearchParams(window.location.search).get('sso_error') || '')
-  const [openGroups, setOpenGroups] = useState([]) // mặc định đóng hết nhóm menu
+  const [openGroups, setOpenGroups] = useState({}) // mặc định đóng hết nhóm menu
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [subFilter, setSubFilter] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
@@ -149,7 +157,7 @@ function Layout({ orgState }) {
   const activeMod = useMemo(() => MODULES.find(m => m.match(loc.pathname)) || MODULES[0], [loc.pathname])
   const activeSub = useMemo(() => ALL_SUBS.find(s => loc.pathname === s.to || (s.to !== '/' && loc.pathname.toLowerCase().startsWith(s.to.toLowerCase()))) || activeMod.subs[0], [activeMod, loc.pathname])
 
-  const toggleGroup = (g) => setOpenGroups(cur => (cur.includes(g) ? cur.filter(x => x !== g) : [...cur, g]))
+  const toggleGroup = (g) => setOpenGroups((cur) => ({ ...cur, [g]: !cur[g] }))
 
   useEffect(() => {
     const h = (e) => {
@@ -249,28 +257,30 @@ function Layout({ orgState }) {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'row', minHeight: '100vh', width: '100%' }}>
-    <VinaAppRail activeKey="CSKH" userInitial={(session?.name || session?.email || 'U').trim().charAt(0).toUpperCase()} />
-    <div className={`vc-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`} style={{ flex: 1, minWidth: 0 }}>
+    <div className={`vc-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
+      <VinaRowDetailHost />
       <header className="vc-topbar">
-        <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+        <div className="vc-topbar-left">
           <button
             type="button"
             className="mobile-menu-btn"
             aria-label="Mở menu"
+            aria-expanded={mobileNavOpen}
             onClick={() => setMobileNavOpen(o => !o)}
           >
-            ☰
+            <Icon name="menu" size={18} />
           </button>
           <button
             type="button"
-            className="vc-top-btn vc-desktop-toggle"
-            aria-label="Thu gọn / mở rộng menu"
+            className="vc-tb-btn vc-tb-icon vc-desktop-toggle"
+            title={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
+            aria-label={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
             aria-pressed={sidebarCollapsed}
             onClick={() => setSidebarCollapsed(c => !c)}
           >
-            {sidebarCollapsed ? '☰' : '⇄'}
+            <Icon name={sidebarCollapsed ? 'panelLeftOpen' : 'panelLeftClose'} size={18} />
           </button>
+          <VinaAppSwitcherButton />
           <div className="vc-brand" onClick={() => nav('/')}>
             <div className="vc-brand-mark"><Icon name="brand" size={18} /></div>
             <div>
@@ -287,6 +297,7 @@ function Layout({ orgState }) {
         </div>
 
         <div className="vc-top-right">
+          <VinaNotifBell />
           <VinaLanguageSwitcher />
           {orgState.items?.length > 0 && (
             <select
@@ -305,18 +316,18 @@ function Layout({ orgState }) {
             {session.tenant ? `[${session.tenant}] ` : ''}{session.name || session.email || 'Tài khoản'}
           </button>
           <button type="button" className="vc-top-btn" onClick={handleLogout}>
-            Đăng xuất
+            <Icon name="logOut" size={14} /> <span>Đăng xuất</span>
           </button>
         </div>
       </header>
 
       <div className="vc-body">
         {mobileNavOpen && <div className="mobile-nav-backdrop" onClick={() => setMobileNavOpen(false)} aria-hidden="true" />}
-        <aside className={`vc-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`}>
+        <aside className={`vc-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`} aria-label="Điều hướng MiniPromo">
           <div className="vc-sidebar-head">
             <span className="vc-sidebar-title">Danh mục &amp; Nghiệp vụ</span>
             <button type="button" className="vc-sidebar-close" aria-label="Đóng menu" onClick={() => setMobileNavOpen(false)}>
-              ✕
+              <Icon name="close" size={15} />
             </button>
           </div>
           <div className="vc-sidebar-search">
@@ -324,17 +335,19 @@ function Layout({ orgState }) {
           </div>
           <nav className="vc-subnav" aria-label="Menu chức năng">
             {navGroups.map(g => {
-              const isOpen = filterActive || openGroups.includes(g.group)
+              const isOpen = filterActive || Boolean(openGroups[g.group])
               return (
                 <div key={g.group} className="vc-nav-section">
                   <button
                     type="button"
-                    className="vc-nav-group vc-nav-group-btn"
+                    className={`vc-nav-group vc-nav-group-btn${isOpen ? ' is-open' : ''}`}
                     aria-expanded={isOpen}
                     onClick={() => toggleGroup(g.group)}
                   >
-                    <span>{g.group}</span>
-                    <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+                    <span className="vc-nav-group-label">{g.group}</span>
+                    <span className="vc-nav-group-chev" aria-hidden="true">
+                      <Icon name={isOpen ? 'chevronDown' : 'chevronRight'} size={15} />
+                    </span>
                   </button>
                   {isOpen && g.items.map(s => (
                     <NavLink key={s.to} to={s.to} end={s.end} onClick={() => setMobileNavOpen(false)} className={({ isActive }) => `vc-sublink ${isActive ? 'active' : ''}`}>
@@ -481,7 +494,6 @@ function Layout({ orgState }) {
           </div>
         </div>
       )}
-    </div>
     </div>
   )
 }
