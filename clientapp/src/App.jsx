@@ -1,14 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Routes, Route, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Routes, Route, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from './api'
 import { Icon, Modal } from './components/Ui'
 import {
-  VinaAppSwitcherButton,
   VinaNotifBell,
   VinaRowDetailHost,
   VinaLanguageSwitcher,
   VinaCopilotDrawer,
   VinaPageExportProvider,
+  VinaSkyTopbar,
   useVinaPageExportContext
 } from './vinacore-ui'
 import { Dashboard, Campaigns } from './pages/DashboardCampaigns'
@@ -67,11 +67,7 @@ const EXPORT_BLOCKED_PREFIXES = ['/simulator', '/play']
 function Layout({ orgState }) {
   const loc = useLocation()
   const nav = useNavigate()
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [ssoError, setSsoError] = useState(() => new URLSearchParams(window.location.search).get('sso_error') || '')
-  const [openGroups, setOpenGroups] = useState({}) // mặc định đóng hết nhóm menu
-  const [mobileNavOpen, setMobileNavOpen] = useState(false)
-  const [subFilter, setSubFilter] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
   const [cmdQ, setCmdQ] = useState('')
   const [session, setSession] = useState({
@@ -178,12 +174,31 @@ function Layout({ orgState }) {
     } catch {}
   }, [session.checked, session.authenticated, ssoError, startSsoLogin])
 
-  useEffect(() => { setMobileNavOpen(false) }, [loc.pathname])
-
   const activeMod = useMemo(() => MODULES.find(m => m.match(loc.pathname)) || MODULES[0], [loc.pathname])
   const activeSub = useMemo(() => ALL_SUBS.find(s => loc.pathname === s.to || (s.to !== '/' && loc.pathname.toLowerCase().startsWith(s.to.toLowerCase()))) || activeMod.subs[0], [activeMod, loc.pathname])
 
-  const toggleGroup = (g) => setOpenGroups((cur) => ({ ...cur, [g]: !cur[g] }))
+  const skyGroups = useMemo(() => [
+    {
+      id: 'overview',
+      label: 'Tổng quan & ROI',
+      items: MODULES[3].subs.map(s => ({ id: s.to, label: s.label, to: s.to, end: s.end }))
+    },
+    {
+      id: 'setup',
+      label: 'Chuẩn bị CT',
+      items: MODULES[0].subs.map(s => ({ id: s.to, label: s.label, to: s.to }))
+    },
+    {
+      id: 'issue',
+      label: 'Duyệt & Phát hành',
+      items: MODULES[1].subs.map(s => ({ id: s.to, label: s.label, to: s.to }))
+    },
+    {
+      id: 'control',
+      label: 'Chống gian lận',
+      items: MODULES[2].subs.map(s => ({ id: s.to, label: s.label, to: s.to }))
+    }
+  ], [])
 
   useEffect(() => {
     const h = (e) => {
@@ -192,7 +207,6 @@ function Layout({ orgState }) {
       } else if (e.key === 'Escape') {
         setCmdOpen(false)
         setSessionModalOpen(false)
-        setMobileNavOpen(false)
       }
     }
     window.addEventListener('keydown', h)
@@ -216,14 +230,6 @@ function Layout({ orgState }) {
     return q ? all.filter(x => x.label.toLowerCase().includes(q) || x.cat.toLowerCase().includes(q)) : all
   }, [cmdQ])
 
-  const filteredSubs = ALL_SUBS.filter(s => !subFilter || s.label.toLowerCase().includes(subFilter.toLowerCase()))
-  const filterActive = subFilter.trim().length > 0
-  const navGroups = filteredSubs.reduce((acc, s) => {
-    const last = acc[acc.length - 1]
-    if (last && last.group === s.group) last.items.push(s)
-    else acc.push({ group: s.group, items: [s] })
-    return acc
-  }, [])
   const exportAllowed = !EXPORT_BLOCKED_PREFIXES.some(p => loc.pathname.toLowerCase().startsWith(p))
   const showExcel = exportAllowed && !!exportConfig?.onExportExcel
   const showPdf = exportAllowed && !!exportConfig?.onExportPdf
@@ -252,7 +258,6 @@ function Layout({ orgState }) {
   }
 
   const ssoAuthority = session?.ssoAuthority || 'https://minisso-pw2f.onrender.com'
-  const ssoPortalUrl = session?.ssoPortalUrl || `${ssoAuthority}/portal`
   const copilotRoleLabel = (session?.authenticated && session?.roles?.length) ? session.roles.join(', ') : 'Trade Marketing · Brand Mgr · Admin'
 
   if (!session.checked || (!session.authenticated && (!ssoError || ssoRetrying))) {
@@ -280,165 +285,92 @@ function Layout({ orgState }) {
   }
 
   return (
-    <div className={`vc-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
+    <div className="vsky-shell">
       <VinaRowDetailHost />
-      <header className="vc-topbar">
-        <div className="vc-topbar-left">
-          <button
-            type="button"
-            className="mobile-menu-btn"
-            aria-label="Mở menu"
-            aria-expanded={mobileNavOpen}
-            onClick={() => setMobileNavOpen(o => !o)}
-          >
-            <Icon name="menu" size={18} />
-          </button>
-          <button
-            type="button"
-            className="vc-tb-btn vc-tb-icon vc-desktop-toggle"
-            title={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
-            aria-label={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
-            aria-pressed={sidebarCollapsed}
-            onClick={() => setSidebarCollapsed(c => !c)}
-          >
-            <Icon name={sidebarCollapsed ? 'panelLeftOpen' : 'panelLeftClose'} size={18} />
-          </button>
-          <VinaAppSwitcherButton />
-          <div className="vc-brand" onClick={() => nav('/')}>
-            <div className="vc-brand-mark"><Icon name="brand" size={18} /></div>
-            <div>
-              <div className="vc-brand-name">MiniPromo</div>
-              <div className="vc-brand-sub">Khuyến mãi · Voucher · Anti-Fraud</div>
-            </div>
+      <VinaSkyTopbar
+        brandName="MiniPromo"
+        brandMark="MP"
+        brandIcon={<Icon name="brand" size={16} />}
+        onBrandClick={() => nav('/')}
+        groups={skyGroups}
+        activePath={loc.pathname}
+        onNavigate={(item) => { if (item.to) nav(item.to) }}
+        showAppSwitcher={true}
+        rightSlot={
+          <>
+            <VinaNotifBell />
+            <VinaLanguageSwitcher />
+            {orgState.items?.length > 0 && (
+              <select
+                aria-label="Chuyển tổ chức"
+                className="vc-org-select"
+                value={orgState.currentOrgId || ''}
+                onChange={e => handleOrgSwitch(e.target.value)}
+              >
+                {orgState.items.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+              </select>
+            )}
+            <button type="button" className="vc-top-btn promo-cmd-btn" onClick={() => { setCmdOpen(true); setCmdQ('') }}>
+              <Icon name="search" size={13} /> <span className="vc-kbd">Ctrl+K</span>
+            </button>
+            <button type="button" className="vc-top-btn promo-user-btn" onClick={() => setSessionModalOpen(true)}>
+              {session.tenant ? `[${session.tenant}] ` : ''}{session.name || session.email || 'Tài khoản'}
+            </button>
+            <button type="button" className="vc-top-btn" onClick={handleLogout}>
+              <Icon name="logOut" size={14} /> <span className="promo-logout-lbl">Đăng xuất</span>
+            </button>
+          </>
+        }
+      />
+
+      <main className="vsky-main">
+        <div className="vc-subbar">
+          <div className="breadcrumb">
+            <span>{activeMod.label}</span>
+            <span>/</span>
+            <strong>{activeSub?.label}</strong>
           </div>
-        </div>
-
-        <div className="vc-top-context">
-          <span className="vc-top-context-group">{activeMod.label}</span>
-          <span style={{ color: '#94a3b8' }}>/</span>
-          <strong>{activeSub?.label}</strong>
-        </div>
-
-        <div className="vc-top-right">
-          <VinaNotifBell />
-          <VinaLanguageSwitcher />
-          {orgState.items?.length > 0 && (
-            <select
-              aria-label="Chuyển tổ chức"
-              className="vc-org-select"
-              value={orgState.currentOrgId || ''}
-              onChange={e => handleOrgSwitch(e.target.value)}
-            >
-              {orgState.items.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
-            </select>
-          )}
-          <button type="button" className="vc-top-btn" onClick={() => { setCmdOpen(true); setCmdQ('') }}>
-            <Icon name="search" size={13} /> <span className="vc-kbd">Ctrl+K</span>
-          </button>
-          <button type="button" className="vc-top-btn" onClick={() => setSessionModalOpen(true)}>
-            {session.tenant ? `[${session.tenant}] ` : ''}{session.name || session.email || 'Tài khoản'}
-          </button>
-          <button type="button" className="vc-top-btn" onClick={handleLogout}>
-            <Icon name="logOut" size={14} /> <span>Đăng xuất</span>
-          </button>
-        </div>
-      </header>
-
-      <div className="vc-body">
-        {mobileNavOpen && <div className="mobile-nav-backdrop" onClick={() => setMobileNavOpen(false)} aria-hidden="true" />}
-        <aside className={`vc-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`} aria-label="Điều hướng MiniPromo">
-          <div className="vc-sidebar-head">
-            <span className="vc-sidebar-title">Danh mục &amp; Nghiệp vụ</span>
-            <button type="button" className="vc-sidebar-close" aria-label="Đóng menu" onClick={() => setMobileNavOpen(false)}>
-              <Icon name="close" size={15} />
+          <div className="row" style={{ gap: 8 }}>
+            {showExcel && (
+              <button
+                type="button"
+                className="btn ghost sm"
+                disabled={!!exportBusy}
+                onClick={() => handleScreenExport('xlsx')}
+                title={`Xuất Excel (.xlsx) · ${exportConfig?.title || activeSub?.label || ''}`}
+              >
+                <Icon name="excel" size={14} /> {exportBusy === 'xlsx' ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}
+              </button>
+            )}
+            {showPdf && (
+              <button
+                type="button"
+                className="btn ghost sm"
+                disabled={!!exportBusy}
+                onClick={() => handleScreenExport('pdf')}
+                title={`In / Tải PDF · ${exportConfig?.title || activeSub?.label || ''}`}
+              >
+                <Icon name="pdf" size={14} /> {exportBusy === 'pdf' ? 'Đang tạo...' : 'In / Tải PDF'}
+              </button>
+            )}
+            <button type="button" className="btn ghost sm" onClick={() => nav('/simulator')}>
+              <Icon name="cart" size={14} /> Giả lập Xếp chồng
+            </button>
+            <button type="button" className="btn sm" onClick={() => nav('/campaigns/new')}>
+              <Icon name="plus" size={14} /> Tạo chiến dịch
             </button>
           </div>
-          <div className="vc-sidebar-search">
-            <input placeholder="Lọc chức năng / Master..." value={subFilter} onChange={e => setSubFilter(e.target.value)} />
-          </div>
-          <nav className="vc-subnav" aria-label="Menu chức năng">
-            {navGroups.map(g => {
-              const isOpen = filterActive || Boolean(openGroups[g.group])
-              return (
-                <div key={g.group} className="vc-nav-section">
-                  <button
-                    type="button"
-                    className={`vc-nav-group vc-nav-group-btn${isOpen ? ' is-open' : ''}`}
-                    aria-expanded={isOpen}
-                    onClick={() => toggleGroup(g.group)}
-                  >
-                    <span className="vc-nav-group-label">{g.group}</span>
-                    <span className="vc-nav-group-chev" aria-hidden="true">
-                      <Icon name={isOpen ? 'chevronDown' : 'chevronRight'} size={15} />
-                    </span>
-                  </button>
-                  {isOpen && g.items.map(s => (
-                    <NavLink key={s.to} to={s.to} end={s.end} onClick={() => setMobileNavOpen(false)} className={({ isActive }) => `vc-sublink ${isActive ? 'active' : ''}`}>
-                      <Icon name={s.icon} size={15} />
-                      <span>{s.label}</span>
-                    </NavLink>
-                  ))}
-                </div>
-              )
-            })}
-          </nav>
-          <div className="vc-sidebar-foot">
-            <a href={ssoPortalUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--brand)', fontWeight: 600, textDecoration: 'none' }}>
-              ← Cổng 39 App
-            </a>
-            <span className="badge primary">PRO TIER</span>
-          </div>
-        </aside>
-
-        <main className="vc-main">
-          <div className="vc-subbar">
-            <div className="breadcrumb">
-              <span>{activeMod.label}</span>
-              <span>/</span>
-              <strong>{activeSub?.label}</strong>
+        </div>
+        <div className="content-body">
+          {flashMsg && (
+            <div className={`flash ${flashMsg.ok ? 'ok' : 'err'}`}>
+              <span>{flashMsg.text}</span>
+              <button type="button" className="btn xs gray" onClick={() => setFlashMsg(null)}>Đóng</button>
             </div>
-            <div className="row" style={{ gap: 8 }}>
-              {showExcel && (
-                <button
-                  type="button"
-                  className="btn ghost sm"
-                  disabled={!!exportBusy}
-                  onClick={() => handleScreenExport('xlsx')}
-                  title={`Xuất Excel (.xlsx) · ${exportConfig?.title || activeSub?.label || ''}`}
-                >
-                  <Icon name="excel" size={14} /> {exportBusy === 'xlsx' ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}
-                </button>
-              )}
-              {showPdf && (
-                <button
-                  type="button"
-                  className="btn ghost sm"
-                  disabled={!!exportBusy}
-                  onClick={() => handleScreenExport('pdf')}
-                  title={`In / Tải PDF · ${exportConfig?.title || activeSub?.label || ''}`}
-                >
-                  <Icon name="pdf" size={14} /> {exportBusy === 'pdf' ? 'Đang tạo...' : 'In / Tải PDF'}
-                </button>
-              )}
-              <button type="button" className="btn ghost sm" onClick={() => nav('/simulator')}>
-                <Icon name="cart" size={14} /> Giả lập Xếp chồng
-              </button>
-              <button type="button" className="btn sm" onClick={() => nav('/campaigns/new')}>
-                <Icon name="plus" size={14} /> Tạo chiến dịch
-              </button>
-            </div>
-          </div>
-          <div className="content-body">
-            {flashMsg && (
-              <div className={`flash ${flashMsg.ok ? 'ok' : 'err'}`}>
-                <span>{flashMsg.text}</span>
-                <button type="button" className="btn xs gray" onClick={() => setFlashMsg(null)}>Đóng</button>
-              </div>
-            )}
-            <Outlet context={{ flash }} />
-          </div>
-        </main>
-      </div>
+          )}
+          <Outlet context={{ flash }} />
+        </div>
+      </main>
 
       {sessionModalOpen && (
         <Modal
