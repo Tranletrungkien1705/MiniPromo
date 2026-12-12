@@ -122,24 +122,24 @@ public class PlatformCopilotAndConsentTests
         {
             await using var factory = CreateFactory(dbFile);
 
-            // 1. Unauthenticated Guest can evaluate cart promos, blocked from budget/filings/campaign creation
+            // 1. Unauthenticated Guest has 0 tools and is blocked (401/403) by logged-out chatbot security gate
             using var guest = factory.CreateClient();
             var guestMeta = await guest.GetFromJsonAsync<JsonElement>("/api/v1/copilot/meta");
             var guestTools = guestMeta.GetProperty("allowedTools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).ToList();
-            Assert.Contains("evaluate_cart_promos", guestTools);
+            Assert.Empty(guestTools);
             Assert.DoesNotContain("create_promo_campaign_draft", guestTools);
 
             var guestBlockedBudget = await guest.PostAsJsonAsync("/api/v1/copilot/chat", new
             {
                 message = "Kiểm tra tiến độ tiêu thụ ngân sách các chiến dịch hiện tại"
             });
-            Assert.Equal(HttpStatusCode.Forbidden, guestBlockedBudget.StatusCode);
+            Assert.True(guestBlockedBudget.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden);
 
             var guestBlockedCreate = await guest.PostAsJsonAsync("/api/v1/copilot/chat", new
             {
                 message = "Tạo chiến dịch mới Flash Sale Cuối Tuần"
             });
-            Assert.Equal(HttpStatusCode.Forbidden, guestBlockedCreate.StatusCode);
+            Assert.True(guestBlockedCreate.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden);
 
             // 2. Trade Marketing via Bearer org key (live UI pattern) executes all 4 tools
             using var mkt = factory.CreateClient();

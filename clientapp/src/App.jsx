@@ -18,11 +18,12 @@ import { AntiFraud, PromoBi, Orgs } from './pages/AntiFraudBiOrgs'
 import RulesAndStackingPage from './pages/RulesAndStackingPage'
 import FlashSalesBundlesPage from './pages/FlashSalesBundlesPage'
 import Decree81AndClaimsPage from './pages/Decree81AndClaimsPage'
+import { CampaignCreatePage, CampaignDetailPage, FlashSaleDetailPage, SerialBatchDetailPage } from './pages/PromoDetailPages'
 
 const MODULES = [
   {
     key: 'setup', label: 'Đầu vào & Thiết lập', icon: 'flag', path: '/campaigns',
-    match: (p) => p.startsWith('/masters/orgs') || p.startsWith('/campaigns') || p.startsWith('/rules') || p.startsWith('/flash-sales'),
+    match: (p) => p.startsWith('/masters/orgs') || p.startsWith('/campaigns') || p.startsWith('/rules') || p.startsWith('/flash-sales') || p.startsWith('/serial-batches'),
     subs: [
       { to: '/masters/orgs', label: 'Tổ chức, Kênh & Multi-Tenant', icon: 'org', group: 'Chuẩn bị chương trình' },
       { to: '/campaigns', label: 'Chiến dịch & Trần Ngân sách', icon: 'flag', group: 'Chuẩn bị chương trình' },
@@ -203,7 +204,7 @@ function Layout({ orgState }) {
       { label: 'Bảng điều khiển tổng quan', cat: 'Điều hành', to: '/' },
       { label: 'Báo cáo ROI & Redemption BI', cat: 'Báo cáo BI', to: '/reports' },
       { label: 'Quản lý Chiến dịch & Phê duyệt Ngân sách', cat: 'Chiến dịch', to: '/campaigns' },
-      { label: 'Tạo chiến dịch khuyến mãi mới', cat: 'Thao tác', to: '/campaigns?new=1' },
+      { label: 'Tạo chiến dịch khuyến mãi mới', cat: 'Thao tác', to: '/campaigns/new' },
       { label: 'Cổng quay thưởng khách hàng', cat: 'Công khai', to: '/play' },
       { label: 'Lịch sử lượt chơi & Trao thưởng', cat: 'Vận hành', to: '/entries' },
       { label: 'Kho mã Voucher & Phát hành lô hàng loạt', cat: 'Voucher', to: '/vouchers' },
@@ -422,7 +423,7 @@ function Layout({ orgState }) {
               <button type="button" className="btn ghost sm" onClick={() => nav('/simulator')}>
                 <Icon name="cart" size={14} /> Giả lập Xếp chồng
               </button>
-              <button type="button" className="btn sm" onClick={() => nav('/campaigns?new=1')}>
+              <button type="button" className="btn sm" onClick={() => nav('/campaigns/new')}>
                 <Icon name="plus" size={14} /> Tạo chiến dịch
               </button>
             </div>
@@ -531,10 +532,14 @@ export default function App() {
         <Route path="/" element={<Layout orgState={orgState} />}>
           <Route index element={<Dashboard />} />
           <Route path="campaigns" element={<Campaigns />} />
+          <Route path="campaigns/new" element={<CampaignCreatePage />} />
+          <Route path="campaigns/:code" element={<CampaignDetailPage />} />
           <Route path="entries" element={<Entries />} />
           <Route path="vouchers" element={<Vouchers />} />
           <Route path="rules" element={<RulesAndStackingPage />} />
           <Route path="flash-sales" element={<FlashSalesBundlesPage />} />
+          <Route path="flash-sales/:slotCode" element={<FlashSaleDetailPage />} />
+          <Route path="serial-batches/:code" element={<SerialBatchDetailPage />} />
           <Route path="anti-fraud" element={<AntiFraud />} />
           <Route path="legal-claims" element={<Decree81AndClaimsPage />} />
           <Route path="simulator" element={<CartSimulator />} />

@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { api, fmtMoney, fmtDate } from '../api'
 import { Icon, Badge, Flash, Field, Pager, Modal } from '../components/Ui'
 import { useVinaPageExport } from '../vinacore-ui'
 
 export default function Decree81AndClaimsPage() {
+  const nav = useNavigate()
   const [tab, setTab] = useState('filings')
   const [filings, setFilings] = useState({ items: [], totalCount: 0, page: 1, pageSize: 15, totalPages: 1 })
   const [claims, setClaims] = useState({ items: [], totalCount: 0, page: 1, pageSize: 15, totalPages: 1 })
@@ -87,13 +89,13 @@ export default function Decree81AndClaimsPage() {
             </div>
           </div>
           <div className="table-wrap">
-            <table>
+            <table data-no-row-detail="true">
               <thead><tr><th>Số văn bản</th><th>Chiến dịch</th><th>Cơ quan</th><th>Hình thức</th><th className="right">Tổng giải</th><th className="right">Trần % giảm</th><th className="right">Giải tồn (45d)</th><th className="right">Nộp NSNN 50%</th><th>Trạng thái</th><th className="right">Xóa</th></tr></thead>
               <tbody>
                 {(filings.items || []).map(f => (
-                  <tr key={f.id}>
+                  <tr key={f.id} className="clickable" data-no-row-detail="true" onClick={() => f.campaignCode && nav(`/campaigns/${encodeURIComponent(f.campaignCode)}?tab=legal`)}>
                     <td className="mono"><strong>{f.filingNo}</strong></td>
-                    <td className="mono">{f.campaignCode}</td>
+                    <td className="mono" style={{ color: 'var(--brand)', fontWeight: 600 }}>{f.campaignCode}</td>
                     <td>{f.authorityName}</td>
                     <td>{f.promoForm}</td>
                     <td className="right tnum">{fmtMoney(f.totalPrizeValue)}</td>
@@ -103,7 +105,7 @@ export default function Decree81AndClaimsPage() {
                     <td className="right tnum">{fmtMoney(f.unclaimedPrizeValue)}</td>
                     <td className="right tnum" style={{ color: f.stateDutyPayable50Pct > 0 ? 'var(--err)' : 'inherit', fontWeight: 700 }}>{fmtMoney(f.stateDutyPayable50Pct)}</td>
                     <td><Badge text={f.filingStatus} css={f.filingStatus === 'ApprovedGov' ? 'success' : 'info'} /></td>
-                    <td className="right">
+                    <td className="right" onClick={e => e.stopPropagation()}>
                       <button type="button" className="btn gray xs" onClick={async () => { await api.deleteFiling(f.id); load() }}><Icon name="trash" size={12} /></button>
                     </td>
                   </tr>
@@ -122,11 +124,11 @@ export default function Decree81AndClaimsPage() {
             </div>
           </div>
           <div className="table-wrap">
-            <table>
+            <table data-no-row-detail="true">
               <thead><tr><th>Khách trúng</th><th>CCCD / MST</th><th>Giải thưởng</th><th className="right">Giá trị giải</th><th className="right">Thuế TNCN 10% (&gt;10Tr)</th><th className="right">Thực nhận</th><th>Trạng thái</th><th className="right">Xử lý</th></tr></thead>
               <tbody>
                 {(claims.items || []).map(c => (
-                  <tr key={c.id}>
+                  <tr key={c.id} className="clickable" data-no-row-detail="true" onClick={() => c.campaignCode && nav(`/campaigns/${encodeURIComponent(c.campaignCode)}?tab=legal`)}>
                     <td><strong>{c.customerName}</strong><div className="muted mono">{c.phone} · {c.campaignCode}</div></td>
                     <td className="mono">{c.idCardNo || '—'}<div className="muted">MST: {c.taxCode || '—'}</div></td>
                     <td>{c.prizeName}</td>
@@ -134,7 +136,7 @@ export default function Decree81AndClaimsPage() {
                     <td className="right tnum" style={{ color: c.pitTaxAmount > 0 ? 'var(--err)' : 'inherit', fontWeight: 700 }}>{fmtMoney(c.pitTaxAmount)}</td>
                     <td className="right tnum" style={{ color: 'var(--ok)', fontWeight: 700 }}>{fmtMoney(c.netPrizeValue)}</td>
                     <td><Badge text={c.deliveryStatus} css={c.deliveryStatus === 'Delivered' ? 'success' : 'warning'} /></td>
-                    <td className="right">
+                    <td className="right" onClick={e => e.stopPropagation()}>
                       {c.deliveryStatus !== 'Delivered' && (
                         <button type="button" className="btn success xs" onClick={async () => { await api.withholdTax(c.id, { markDelivered: true, trackingCode: 'VTP-' + c.id }); setMsg({ ok: true, text: `Đã quyết toán thuế TNCN & giao giải cho ${c.customerName}` }); load() }}>
                           Khấu trừ 10% &amp; Giao giải

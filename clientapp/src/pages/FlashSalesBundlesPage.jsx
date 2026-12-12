@@ -1,10 +1,14 @@
 import React, { useEffect, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, fmtMoney, fmtDateTime } from '../api'
 import { Icon, Badge, Flash, Field, Pager, Modal } from '../components/Ui'
 import { useVinaPageExport } from '../vinacore-ui'
 
 export default function FlashSalesBundlesPage() {
-  const [tab, setTab] = useState('flash')
+  const nav = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const initTab = searchParams.get('tab')
+  const [tab, setTab] = useState(['flash', 'bundles', 'serials'].includes(initTab) ? initTab : 'flash')
   const [fsData, setFsData] = useState({ slots: [], reservations: [] })
   const [bundles, setBundles] = useState({ items: [], totalCount: 0, page: 1, pageSize: 15, totalPages: 1 })
   const [serials, setSerials] = useState({ paged: { items: [], totalCount: 0, page: 1, pageSize: 15, totalPages: 1 }, recentCodes: [] })
@@ -113,13 +117,13 @@ export default function FlashSalesBundlesPage() {
     <>
       <Flash msg={msg} />
       <div className="tabs">
-        <button type="button" className={`tab-btn ${tab === 'flash' ? 'active' : ''}`} onClick={() => setTab('flash')}>
+        <button type="button" className={`tab-btn ${tab === 'flash' ? 'active' : ''}`} onClick={() => { setTab('flash'); setSearchParams({ tab: 'flash' }, { replace: true }) }}>
           1. Flash Sale &amp; Giữ chỗ Tồn kho TTL ({allItems.length})
         </button>
-        <button type="button" className={`tab-btn ${tab === 'bundles' ? 'active' : ''}`} onClick={() => setTab('bundles')}>
+        <button type="button" className={`tab-btn ${tab === 'bundles' ? 'active' : ''}`} onClick={() => { setTab('bundles'); setSearchParams({ tab: 'bundles' }, { replace: true }) }}>
           2. Combo / Gói Khuyến mãi ({bundles.totalCount})
         </button>
-        <button type="button" className={`tab-btn ${tab === 'serials' ? 'active' : ''}`} onClick={() => setTab('serials')}>
+        <button type="button" className={`tab-btn ${tab === 'serials' ? 'active' : ''}`} onClick={() => { setTab('serials'); setSearchParams({ tab: 'serials' }, { replace: true }) }}>
           3. Lô Tem Serial QR ({serials.paged?.totalCount || 0})
         </button>
       </div>
@@ -131,11 +135,11 @@ export default function FlashSalesBundlesPage() {
               <h1 className="card-title">Phân bổ Quota Flash Sale &amp; Giữ chỗ Chống Oversell (15 phút TTL)</h1>
             </div>
             <div className="table-wrap">
-              <table>
+              <table data-no-row-detail="true">
                 <thead><tr><th>Khung giờ</th><th>SKU</th><th>Sản phẩm</th><th className="right">Giá gốc</th><th className="right">Giá Flash</th><th className="right">Quota</th><th className="right">Đã bán</th><th className="right">Đang Lock</th><th className="right">Còn lại</th><th className="right">Thao tác</th></tr></thead>
                 <tbody>
                   {allItems.map(it => (
-                    <tr key={it.id}>
+                    <tr key={it.id} className="clickable" data-no-row-detail="true" onClick={() => nav(`/flash-sales/${encodeURIComponent(it.slotCode)}`)}>
                       <td className="mono"><strong>{it.slotCode}</strong></td>
                       <td className="mono">{it.skuCode}</td>
                       <td>{it.skuName}</td>
@@ -145,8 +149,11 @@ export default function FlashSalesBundlesPage() {
                       <td className="right tnum">{it.soldQty}</td>
                       <td className="right tnum">{it.reservedQty}</td>
                       <td className="right tnum" style={{ fontWeight: 700, color: it.remainingQty <= 5 ? 'var(--err)' : 'var(--ok)' }}>{it.remainingQty}</td>
-                      <td className="right">
-                        <button type="button" className="btn sm" disabled={it.remainingQty <= 0} onClick={() => setReserveModal({ flashSaleItemId: it.id, skuCode: it.skuCode, qty: 1, customerPhone: '0909123456' })}>Giữ chỗ Checkout</button>
+                      <td className="right" onClick={e => e.stopPropagation()}>
+                        <div className="row" style={{ justifyContent: 'flex-end', gap: 5 }}>
+                          <button type="button" className="btn ghost xs" onClick={() => nav(`/flash-sales/${encodeURIComponent(it.slotCode)}`)}>Chi tiết ›</button>
+                          <button type="button" className="btn sm" disabled={it.remainingQty <= 0} onClick={() => setReserveModal({ flashSaleItemId: it.id, skuCode: it.skuCode, qty: 1, customerPhone: '0909123456' })}>Giữ chỗ</button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -228,11 +235,11 @@ export default function FlashSalesBundlesPage() {
             </div>
           </div>
           <div className="table-wrap">
-            <table>
-              <thead><tr><th>Mã lô</th><th>Tên lô</th><th>Tiền tố</th><th>Kênh</th><th className="right">Tổng tạo</th><th className="right">Đã phát</th><th className="right">Đã quét</th><th className="right">Phát 1 tem</th></tr></thead>
+            <table data-no-row-detail="true">
+              <thead><tr><th>Mã lô</th><th>Tên lô</th><th>Tiền tố</th><th>Kênh</th><th className="right">Tổng tạo</th><th className="right">Đã phát</th><th className="right">Đã quét</th><th className="right">Thao tác</th></tr></thead>
               <tbody>
                 {(serials.paged?.items || []).map(sb => (
-                  <tr key={sb.id}>
+                  <tr key={sb.id} className="clickable" data-no-row-detail="true" onClick={() => nav(`/serial-batches/${encodeURIComponent(sb.batchCode)}`)}>
                     <td className="mono"><strong>{sb.batchCode}</strong></td>
                     <td>{sb.batchName}</td>
                     <td className="mono">{sb.prefix}</td>
@@ -240,8 +247,11 @@ export default function FlashSalesBundlesPage() {
                     <td className="right tnum">{sb.totalCount}</td>
                     <td className="right tnum">{sb.issuedCount}</td>
                     <td className="right tnum">{sb.scannedCount}</td>
-                    <td className="right">
-                      <button type="button" className="btn ghost xs" onClick={() => doAction(() => api.issueSerial(sb.id, { phone: '0908111222' }), `Đã phát 1 mã tem từ lô ${sb.batchCode}`)}>Phát Serial</button>
+                    <td className="right" onClick={e => e.stopPropagation()}>
+                      <div className="row" style={{ justifyContent: 'flex-end', gap: 5 }}>
+                        <button type="button" className="btn ghost xs" onClick={() => nav(`/serial-batches/${encodeURIComponent(sb.batchCode)}`)}>Mở lô ›</button>
+                        <button type="button" className="btn ghost xs" onClick={() => doAction(() => api.issueSerial(sb.id, { phone: '0908111222' }), `Đã phát 1 mã tem từ lô ${sb.batchCode}`)}>Phát 1 tem</button>
+                      </div>
                     </td>
                   </tr>
                 ))}

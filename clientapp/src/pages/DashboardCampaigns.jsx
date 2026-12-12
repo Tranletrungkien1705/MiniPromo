@@ -247,11 +247,11 @@ export function Dashboard() {
           <button type="button" className="btn ghost sm" onClick={() => nav('/campaigns')}>Xem tất cả & Phê duyệt ›</button>
         </div>
         <div className="table-wrap">
-          <table>
+          <table data-no-row-detail="true">
             <thead><tr><th>Mã</th><th>Tên chiến dịch</th><th>Kênh</th><th>Thời gian</th><th className="right">Ngân sách đã chi / Trần</th><th>Trạng thái</th><th></th></tr></thead>
             <tbody>
               {camps.slice(0, 8).map(c => (
-                <tr key={c.id} className="clickable" onClick={() => setOpenCampId(c.id)}>
+                <tr key={c.id} className="clickable" data-no-row-detail="true" onClick={() => nav(`/campaigns/${encodeURIComponent(c.code)}`)}>
                   <td className="mono" style={{ fontWeight: 600 }}>{c.code}</td>
                   <td><div className="cell-ellipsis" style={{ fontWeight: 600 }}>{c.name}</div></td>
                   <td><span className="pill">{c.channel || 'Omnichannel'}</span></td>
@@ -297,6 +297,7 @@ export function Dashboard() {
 }
 
 export function Campaigns() {
+  const nav = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [data, setData] = useState({ items: [], totalCount: 0, page: 1, pageSize: 15, totalPages: 1 })
   const [q, setQ] = useState('')
@@ -315,10 +316,10 @@ export function Campaigns() {
   useEffect(() => { load(page, pageSize) }, [page, pageSize, status, channel])
   useEffect(() => {
     if (searchParams.get('new') === '1') {
-      setFormCamp({})
       setSearchParams({}, { replace: true })
+      nav('/campaigns/new', { replace: true })
     }
-  }, [searchParams, setSearchParams])
+  }, [searchParams, setSearchParams, nav])
 
   const rows = data.items || []
 
@@ -383,7 +384,7 @@ export function Campaigns() {
         <div className="card-header">
           <h1 className="card-title">Quản lý Chiến dịch Khuyến mãi & Ngân sách</h1>
           <div className="row" style={{ gap: 8 }}>
-            <button type="button" className="btn sm" onClick={() => setFormCamp({})}><Icon name="plus" size={14} /> Tạo chiến dịch</button>
+            <button type="button" className="btn sm" onClick={() => nav('/campaigns/new')}><Icon name="plus" size={14} /> Tạo chiến dịch</button>
           </div>
         </div>
 
@@ -403,13 +404,13 @@ export function Campaigns() {
         </div>
 
         <div className="table-wrap">
-          <table>
+          <table data-no-row-detail="true">
             <thead><tr><th>Mã</th><th>Tên chiến dịch</th><th>Kênh</th><th>Thời gian</th><th className="right">Giải</th><th className="right">Ngân sách / Burn %</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
             <tbody>
               {rows.map(c => {
                 const pct = Math.min(100, c.burnRatePct || 0)
                 return (
-                  <tr key={c.id} className="clickable" onClick={() => setOpen(c.id)}>
+                  <tr key={c.id} className="clickable" data-no-row-detail="true" onClick={() => nav(`/campaigns/${encodeURIComponent(c.code)}`)}>
                     <td className="mono" style={{ fontWeight: 700 }}>{c.code}</td>
                     <td><div className="cell-ellipsis" style={{ fontWeight: 600 }}>{c.name}</div></td>
                     <td><span className="pill">{c.channel || 'Omnichannel'}</span></td>
@@ -426,7 +427,7 @@ export function Campaigns() {
                     <td><Badge text={c.statusText} css={c.statusCss} />{c.live && <span className="badge success" style={{ marginLeft: 5 }}>LIVE</span>}</td>
                     <td className="right" onClick={e => e.stopPropagation()}>
                       <div className="row" style={{ justifyContent: 'flex-end', gap: 4 }}>
-                        <button type="button" className="btn ghost xs" title="Sửa" onClick={() => setFormCamp(c)}><Icon name="edit" size={12} /></button>
+                        <button type="button" className="btn ghost xs" title="Mở không gian chi tiết" onClick={() => nav(`/campaigns/${encodeURIComponent(c.code)}`)}>Chi tiết ›</button>
                         <button type="button" className="btn gray xs" title="Xóa" onClick={(e) => del(e, c)}><Icon name="trash" size={12} /></button>
                       </div>
                     </td>
