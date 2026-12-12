@@ -1,12 +1,18 @@
 import React, { useEffect, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, fmtMoney, fmtDateTime, FRAUD_TYPES } from '../api'
 import { Icon, Badge, Flash, Field, Pager, Modal } from '../components/Ui'
 import { useVinaPageExport } from '../vinacore-ui'
+import { loadFraudDispositions, dispositionBadgeMeta } from './FraudAlertDetailPage'
 
 export function AntiFraud({ onChanged }) {
-  const [tab, setTab] = useState('rules') // rules | blocked
+  const nav = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const initTab = searchParams.get('tab')
+  const [tab, setTab] = useState(['rules', 'blocked'].includes(initTab) ? initTab : 'rules') // rules | blocked
   const [rulesData, setRulesData] = useState({ items: [], totalCount: 0, page: 1, pageSize: 15, totalPages: 1 })
   const [blockedData, setBlockedData] = useState({ items: [], totalCount: 0, page: 1, pageSize: 15, totalPages: 1 })
+  const [dispositions, setDispositions] = useState(() => loadFraudDispositions())
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(15)
@@ -14,6 +20,7 @@ export function AntiFraud({ onChanged }) {
   const [msg, setMsg] = useState(null)
 
   const load = async (p = page, ps = pageSize) => {
+    setDispositions(loadFraudDispositions())
     if (tab === 'rules') {
       const r = await api.antiFraudRules({ q, page: p, pageSize: ps })
       setRulesData(r.data)
@@ -100,11 +107,11 @@ export function AntiFraud({ onChanged }) {
   )
 
   return (
-    <>
+    <div data-no-row-detail="true">
       <Flash msg={msg} />
       <div className="tabs">
-        <button type="button" className={`tab-btn ${tab === 'rules' ? 'active' : ''}`} onClick={() => { setTab('rules'); setPage(1) }}>Quy tắc Chống gian lận (Anti-Fraud Rules)</button>
-        <button type="button" className={`tab-btn ${tab === 'blocked' ? 'active' : ''}`} onClick={() => { setTab('blocked'); setPage(1) }}>Nhật ký Lượt vi phạm bị chặn (Blocked Log)</button>
+        <button type="button" className={`tab-btn ${tab === 'rules' ? 'active' : ''}`} onClick={() => { setTab('rules'); setPage(1); setSearchParams({ tab: 'rules' }, { replace: true }) }}>Quy tắc Chống gian lận (Anti-Fraud Rules)</button>
+        <button type="button" className={`tab-btn ${tab === 'blocked' ? 'active' : ''}`} onClick={() => { setTab('blocked'); setPage(1); setSearchParams({ tab: 'blocked' }, { replace: true }) }}>Nhật ký Lượt vi phạm bị chặn (Blocked Log)</button>
       </div>
 
       {tab === 'rules' ? (
@@ -125,11 +132,16 @@ export function AntiFraud({ onChanged }) {
           </div>
 
           <div className="table-wrap">
-            <table>
+            <table data-no-row-detail="true">
               <thead><tr><th>Mã</th><th>Tên quy tắc</th><th>Loại kiểm soát</th><th className="right">Ngưỡng tối đa</th><th className="right">Khung giờ</th><th>Xử lý</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
               <tbody>
                 {(rulesData.items || []).map(r => (
-                  <tr key={r.id}>
+                  <tr
+                    key={r.id}
+                    className="clickable"
+                    data-no-row-detail="true"
+                    onClick={() => nav(`/fraud-alerts/rule-${r.id}`)}
+                  >
                     <td className="mono" style={{ fontWeight: 700 }}>{r.ruleCode}</td>
                     <td><strong>{r.ruleName}</strong><div className="muted cell-ellipsis">{r.description}</div></td>
                     <td><Badge text={r.ruleTypeText} css="info" /></td>
@@ -137,8 +149,9 @@ export function AntiFraud({ onChanged }) {
                     <td className="right tnum">{r.windowHours} giờ</td>
                     <td><Badge text={r.actionText} css={r.action === 0 ? 'danger' : 'warning'} /></td>
                     <td><Badge text={r.isActive ? 'Đang bật' : 'Tắt'} css={r.isActive ? 'success' : 'secondary'} /></td>
-                    <td className="right">
+                    <td className="right" onClick={e => e.stopPropagation()}>
                       <div className="row" style={{ justifyContent: 'flex-end', gap: 4 }}>
+                        <button type="button" className="btn ghost xs" onClick={() => nav(`/fraud-alerts/rule-${r.id}`)}>Chi tiết ›</button>
                         <button type="button" className="btn ghost xs" onClick={() => setModalRule(r)}><Icon name="edit" size={12} /></button>
                         <button type="button" className="btn gray xs" onClick={() => delRule(r)}><Icon name="trash" size={12} /></button>
                       </div>
@@ -161,23 +174,39 @@ export function AntiFraud({ onChanged }) {
             </div>
           </div>
           <div className="table-wrap">
-            <table>
-              <thead><tr><th>Thời điểm</th><th>Chiến dịch</th><th>Mã tem / Voucher</th><th>SĐT</th><th>Thiết bị / IP</th><th>Quy tắc</th><th>Hành động</th><th className="right">Ngân sách bảo vệ</th><th>Lý do</th></tr></thead>
+            <table data-no-row-detail="true">
+              <thead><tr><th>Thời điểm</th><th>Chiến dịch</th><th>Mã tem / Voucher</th><th>SĐT</th><th>Thiết bị / IP</th><th>Quy tắc</th><th>Hành động</th><th className="right">Ngân sách bảo vệ</th><th>Lý do</th><th className="right">Thao tác</th></tr></thead>
               <tbody>
-                {(blockedData.items || []).map(b => (
-                  <tr key={b.id}>
-                    <td className="muted tnum">{fmtDateTime(b.createdAt)}</td>
-                    <td className="mono" style={{ fontWeight: 600 }}>{b.campaignCode || '—'}</td>
-                    <td className="mono">{b.entryCode || '—'}</td>
-                    <td className="mono">{b.phone || '—'}</td>
-                    <td className="mono muted">{b.deviceFingerprint || b.ipAddress || '—'}</td>
-                    <td>{b.ruleName}</td>
-                    <td><Badge text={b.actionTaken} css={b.actionTaken === 'Blocked' ? 'danger' : 'warning'} /></td>
-                    <td className="right tnum" style={{ color: 'var(--ok)', fontWeight: 700 }}>{fmtMoney(b.estimatedSavedValue)}</td>
-                    <td><div className="cell-ellipsis" title={b.reason}>{b.reason}</div></td>
-                  </tr>
-                ))}
-                {(blockedData.items || []).length === 0 && <tr><td colSpan={9} className="muted center" style={{ padding: 20 }}>Chưa có lượt vi phạm nào.</td></tr>}
+                {(blockedData.items || []).map(b => {
+                  const dispMeta = dispositionBadgeMeta(dispositions[`alert-${b.id}`]?.status)
+                  return (
+                    <tr
+                      key={b.id}
+                      className="clickable"
+                      data-no-row-detail="true"
+                      onClick={() => nav(`/fraud-alerts/${b.id}`)}
+                    >
+                      <td className="muted tnum">{fmtDateTime(b.createdAt)}</td>
+                      <td className="mono" style={{ fontWeight: 600 }}>{b.campaignCode || '—'}</td>
+                      <td className="mono">{b.entryCode || '—'}</td>
+                      <td className="mono">{b.phone || '—'}</td>
+                      <td className="mono muted">{b.deviceFingerprint || b.ipAddress || '—'}</td>
+                      <td>{b.ruleName}</td>
+                      <td>
+                        <div className="row" style={{ gap: 4 }}>
+                          <Badge text={b.actionTaken} css={b.actionTaken === 'Blocked' ? 'danger' : 'warning'} />
+                          {dispMeta && <Badge text={dispMeta.text} css={dispMeta.css} />}
+                        </div>
+                      </td>
+                      <td className="right tnum" style={{ color: 'var(--ok)', fontWeight: 700 }}>{fmtMoney(b.estimatedSavedValue)}</td>
+                      <td><div className="cell-ellipsis" title={b.reason}>{b.reason}</div></td>
+                      <td className="right" onClick={e => e.stopPropagation()}>
+                        <button type="button" className="btn ghost xs" onClick={() => nav(`/fraud-alerts/${b.id}`)}>Chi tiết ›</button>
+                      </td>
+                    </tr>
+                  )
+                })}
+                {(blockedData.items || []).length === 0 && <tr><td colSpan={10} className="muted center" style={{ padding: 20 }}>Chưa có lượt vi phạm nào.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -187,7 +216,7 @@ export function AntiFraud({ onChanged }) {
       )}
 
       {modalRule && <RuleModal initial={modalRule.id ? modalRule : null} onClose={() => setModalRule(null)} onSaved={(m) => { setModalRule(null); setMsg({ ok: true, text: m }); load(page, pageSize) }} />}
-    </>
+    </div>
   )
 }
 

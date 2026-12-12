@@ -1,10 +1,14 @@
 import React, { useEffect, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, fmtMoney } from '../api'
 import { Icon, Badge, Flash, Field, Pager, Modal } from '../components/Ui'
 import { useVinaPageExport } from '../vinacore-ui'
 
 export default function RulesAndStackingPage() {
-  const [tab, setTab] = useState('rules')
+  const nav = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const initTab = searchParams.get('tab')
+  const [tab, setTab] = useState(['rules', 'matrix'].includes(initTab) ? initTab : 'rules')
   const [rules, setRules] = useState({ items: [], totalCount: 0, page: 1, pageSize: 15, totalPages: 1 })
   const [matrix, setMatrix] = useState([])
   const [q, setQ] = useState('')
@@ -63,13 +67,13 @@ export default function RulesAndStackingPage() {
   )
 
   return (
-    <>
+    <div data-no-row-detail="true">
       <Flash msg={msg} />
       <div className="tabs">
-        <button type="button" className={`tab-btn ${tab === 'rules' ? 'active' : ''}`} onClick={() => setTab('rules')}>
+        <button type="button" className={`tab-btn ${tab === 'rules' ? 'active' : ''}`} onClick={() => { setTab('rules'); setSearchParams({ tab: 'rules' }, { replace: true }) }}>
           Quy tắc Khuyến mãi ({rules.totalCount})
         </button>
-        <button type="button" className={`tab-btn ${tab === 'matrix' ? 'active' : ''}`} onClick={() => setTab('matrix')}>
+        <button type="button" className={`tab-btn ${tab === 'matrix' ? 'active' : ''}`} onClick={() => { setTab('matrix'); setSearchParams({ tab: 'matrix' }, { replace: true }) }}>
           Ma trận Xung đột / Xếp chồng ({matrix.length})
         </button>
       </div>
@@ -92,11 +96,16 @@ export default function RulesAndStackingPage() {
           </div>
 
           <div className="table-wrap">
-            <table>
+            <table data-no-row-detail="true">
               <thead><tr><th>Mã Rule</th><th>Tên quy tắc</th><th>Trigger</th><th className="right">Ngưỡng tối thiểu</th><th className="right">Ưu đãi</th><th>Nhóm</th><th>Policy</th><th className="right">Ưu tiên</th><th className="right">Thao tác</th></tr></thead>
               <tbody>
                 {(rules.items || []).map(r => (
-                  <tr key={r.id}>
+                  <tr
+                    key={r.id}
+                    className="clickable"
+                    data-no-row-detail="true"
+                    onClick={() => nav(`/stacking-rules/${r.id}`)}
+                  >
                     <td className="mono" style={{ fontWeight: 700 }}>{r.ruleCode}</td>
                     <td><strong>{r.ruleName}</strong></td>
                     <td><Badge text={r.triggerType} css="info" /></td>
@@ -105,8 +114,9 @@ export default function RulesAndStackingPage() {
                     <td className="mono">{r.stackingGroup}</td>
                     <td><Badge text={r.stackingPolicy} css={r.stackingPolicy === 'Stackable' ? 'success' : 'warning'} /></td>
                     <td className="right tnum">{r.priority}</td>
-                    <td className="right">
+                    <td className="right" onClick={e => e.stopPropagation()}>
                       <div className="row" style={{ justifyContent: 'flex-end', gap: 4 }}>
+                        <button type="button" className="btn ghost xs" onClick={() => nav(`/stacking-rules/${r.id}`)}>Chi tiết ›</button>
                         <button type="button" className="btn ghost xs" onClick={() => setRuleModal({ ...r })}><Icon name="edit" size={12} /></button>
                         <button type="button" className="btn gray xs" onClick={async () => { if (!confirm(`Xóa ${r.ruleCode}?`)) return; await api.deleteRule(r.id); setMsg({ ok: true, text: `Đã xóa ${r.ruleCode}` }); load() }}><Icon name="trash" size={12} /></button>
                       </div>
@@ -128,18 +138,26 @@ export default function RulesAndStackingPage() {
           </div>
 
           <div className="table-wrap">
-            <table>
+            <table data-no-row-detail="true">
               <thead><tr><th>Mã Ma trận</th><th>Nhóm A</th><th>Nhóm B</th><th>Tương thích</th><th>Giải thích quy tắc</th><th className="right">Thao tác</th></tr></thead>
               <tbody>
                 {matrix.map(m => (
-                  <tr key={m.id}>
+                  <tr
+                    key={m.id}
+                    className="clickable"
+                    data-no-row-detail="true"
+                    onClick={() => nav(`/stacking-rules/matrix-${m.id}`)}
+                  >
                     <td className="mono" style={{ fontWeight: 700 }}>{m.matrixCode}</td>
                     <td><Badge text={m.primaryGroup} css="primary" /></td>
                     <td><Badge text={m.secondaryGroup} css="info" /></td>
                     <td><Badge text={m.compatibility} css={m.compatibility === 'Allowed' ? 'success' : m.compatibility === 'Blocked' ? 'danger' : 'warning'} /></td>
                     <td>{m.reason}</td>
-                    <td className="right">
-                      <button type="button" className="btn gray xs" onClick={async () => { await api.deleteStackingMatrix(m.id); load() }}><Icon name="trash" size={12} /></button>
+                    <td className="right" onClick={e => e.stopPropagation()}>
+                      <div className="row" style={{ justifyContent: 'flex-end', gap: 4 }}>
+                        <button type="button" className="btn ghost xs" onClick={() => nav(`/stacking-rules/matrix-${m.id}`)}>Chi tiết ›</button>
+                        <button type="button" className="btn gray xs" onClick={async () => { await api.deleteStackingMatrix(m.id); load() }}><Icon name="trash" size={12} /></button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -201,6 +219,6 @@ export default function RulesAndStackingPage() {
           <div style={{ marginTop: 10 }}><Field label="Giải thích"><input value={mtxModal.reason} onChange={e => setMtxModal({ ...mtxModal, reason: e.target.value })} /></Field></div>
         </Modal>
       )}
-    </>
+    </div>
   )
 }

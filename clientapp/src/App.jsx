@@ -19,11 +19,13 @@ import RulesAndStackingPage from './pages/RulesAndStackingPage'
 import FlashSalesBundlesPage from './pages/FlashSalesBundlesPage'
 import Decree81AndClaimsPage from './pages/Decree81AndClaimsPage'
 import { CampaignCreatePage, CampaignDetailPage, FlashSaleDetailPage, SerialBatchDetailPage } from './pages/PromoDetailPages'
+import FraudAlertDetailPage from './pages/FraudAlertDetailPage'
+import StackingRuleDetailPage from './pages/StackingRuleDetailPage'
 
 const MODULES = [
   {
     key: 'setup', label: 'Đầu vào & Thiết lập', icon: 'flag', path: '/campaigns',
-    match: (p) => p.startsWith('/masters/orgs') || p.startsWith('/campaigns') || p.startsWith('/rules') || p.startsWith('/flash-sales') || p.startsWith('/serial-batches'),
+    match: (p) => p.startsWith('/masters/orgs') || p.startsWith('/campaigns') || p.startsWith('/rules') || p.startsWith('/stacking-rules') || p.startsWith('/flash-sales') || p.startsWith('/serial-batches'),
     subs: [
       { to: '/masters/orgs', label: 'Tổ chức, Kênh & Multi-Tenant', icon: 'org', group: 'Chuẩn bị chương trình' },
       { to: '/campaigns', label: 'Chiến dịch & Trần Ngân sách', icon: 'flag', group: 'Chuẩn bị chương trình' },
@@ -42,7 +44,7 @@ const MODULES = [
   },
   {
     key: 'control', label: 'Anti-Fraud & Kiểm soát', icon: 'shield', path: '/anti-fraud',
-    match: (p) => p.startsWith('/anti-fraud') || p.startsWith('/entries') || p.startsWith('/simulator'),
+    match: (p) => p.startsWith('/anti-fraud') || p.startsWith('/fraud-alerts') || p.startsWith('/entries') || p.startsWith('/simulator'),
     subs: [
       { to: '/anti-fraud', label: 'Anti-Fraud & Giữ chỗ Tồn kho', icon: 'shield', group: 'Chống gian lận & Kiểm soát' },
       { to: '/entries', label: 'Lịch sử lượt chơi & Trao thưởng', icon: 'list', group: 'Chống gian lận & Kiểm soát' },
@@ -175,7 +177,13 @@ function Layout({ orgState }) {
   }, [session.checked, session.authenticated, ssoError, startSsoLogin])
 
   const activeMod = useMemo(() => MODULES.find(m => m.match(loc.pathname)) || MODULES[0], [loc.pathname])
-  const activeSub = useMemo(() => ALL_SUBS.find(s => loc.pathname === s.to || (s.to !== '/' && loc.pathname.toLowerCase().startsWith(s.to.toLowerCase()))) || activeMod.subs[0], [activeMod, loc.pathname])
+  const activeSub = useMemo(() => {
+    const p = loc.pathname.toLowerCase()
+    if (p.startsWith('/stacking-rules')) return ALL_SUBS.find(s => s.to === '/rules') || activeMod.subs[0]
+    if (p.startsWith('/fraud-alerts')) return ALL_SUBS.find(s => s.to === '/anti-fraud') || activeMod.subs[0]
+    if (p.startsWith('/serial-batches')) return ALL_SUBS.find(s => s.to === '/flash-sales') || activeMod.subs[0]
+    return ALL_SUBS.find(s => loc.pathname === s.to || (s.to !== '/' && p.startsWith(s.to.toLowerCase()))) || activeMod.subs[0]
+  }, [activeMod, loc.pathname])
 
   const skyGroups = useMemo(() => [
     {
@@ -469,10 +477,12 @@ export default function App() {
           <Route path="entries" element={<Entries />} />
           <Route path="vouchers" element={<Vouchers />} />
           <Route path="rules" element={<RulesAndStackingPage />} />
+          <Route path="stacking-rules/:id" element={<StackingRuleDetailPage />} />
           <Route path="flash-sales" element={<FlashSalesBundlesPage />} />
           <Route path="flash-sales/:slotCode" element={<FlashSaleDetailPage />} />
           <Route path="serial-batches/:code" element={<SerialBatchDetailPage />} />
           <Route path="anti-fraud" element={<AntiFraud />} />
+          <Route path="fraud-alerts/:id" element={<FraudAlertDetailPage />} />
           <Route path="legal-claims" element={<Decree81AndClaimsPage />} />
           <Route path="simulator" element={<CartSimulator />} />
           <Route path="reports" element={<PromoBi />} />
