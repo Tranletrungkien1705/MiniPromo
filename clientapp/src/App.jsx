@@ -113,10 +113,13 @@ function Layout({ orgState, reloadOrgs }) {
         setSession(prev => ({ ...prev, ...data, checked: true }))
         return data
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[MiniPromo] Không thể kiểm tra phiên đăng nhập:', err?.message || err)
+      flash(false, 'Không thể kết nối máy chủ xác thực.')
+    }
     setSession(prev => ({ ...prev, authenticated: false, checked: true }))
     return null
-  }, [])
+  }, [flash])
 
   const handleLogout = async () => {
     let ssoLogoutUrl = null
@@ -124,7 +127,10 @@ function Layout({ orgState, reloadOrgs }) {
       const res = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' })
       const data = await res.json().catch(() => ({}))
       ssoLogoutUrl = data?.ssoLogoutUrl || null
-    } catch {}
+    } catch (err) {
+      console.warn('[MiniPromo] Lỗi gọi API đăng xuất:', err?.message || err)
+      flash(false, 'Không thể gọi API đăng xuất máy chủ, đã xóa phiên cục bộ.')
+    }
     setSession(prev => ({ ...prev, authenticated: false, checked: true, name: null, email: null, tenant: null, roles: [] }))
     if (ssoLogoutUrl) {
       window.location.assign(ssoLogoutUrl)
@@ -159,7 +165,7 @@ function Layout({ orgState, reloadOrgs }) {
 
   useEffect(() => {
     if (session.authenticated) {
-      try { sessionStorage.removeItem('vc_sso_retried') } catch {}
+      try { sessionStorage.removeItem('vc_sso_retried') } catch (err) { console.debug('[MiniPromo] sessionStorage unavailable:', err?.message || err) }
       reloadOrgs?.()
       return
     }
@@ -171,12 +177,14 @@ function Layout({ orgState, reloadOrgs }) {
     try {
       if (sessionStorage.getItem('vc_sso_retried') !== '1') {
         const t = setTimeout(() => {
-          try { sessionStorage.setItem('vc_sso_retried', '1') } catch {}
+          try { sessionStorage.setItem('vc_sso_retried', '1') } catch (err) { console.debug('[MiniPromo] sessionStorage unavailable:', err?.message || err) }
           startSsoLogin()
         }, 1200)
         return () => clearTimeout(t)
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[MiniPromo] SSO retry check failed:', err?.message || err)
+    }
   }, [session.checked, session.authenticated, ssoError, startSsoLogin])
 
   const activeMod = useMemo(() => MODULES.find(m => m.match(loc.pathname)) || MODULES[0], [loc.pathname])
@@ -316,10 +324,13 @@ function Layout({ orgState, reloadOrgs }) {
               <select
                 aria-label="Chuyển tổ chức"
                 className="vc-org-select"
-                value={orgState.currentOrgId || ''}
+                value={orgState.currentOrgId || orgState.items[0]?.id || ''}
                 onChange={e => handleOrgSwitch(e.target.value)}
               >
                 {orgState.items.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                {orgState.currentOrgId && !orgState.items.some(o => String(o.id) === String(orgState.currentOrgId)) && (
+                  <option value={orgState.currentOrgId}>Tổ chức hiện tại</option>
+                )}
               </select>
             )}
             <button type="button" className="vc-top-btn promo-cmd-btn" onClick={() => { setCmdOpen(true); setCmdQ('') }}>

@@ -1,4 +1,5 @@
 using ClosedXML.Excel;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiniPromo.Data;
@@ -8,6 +9,7 @@ using System.Security.Cryptography;
 
 namespace MiniPromo.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("api/v1")]
 [Produces("application/json")]

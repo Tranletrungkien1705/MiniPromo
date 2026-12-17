@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MiniPromo.Data;
 using MiniPromo.Models;
@@ -10,6 +11,7 @@ namespace MiniPromo.Controllers;
 /// API JSON cho Pure React SPA. Hỗ trợ phân trang 15/25/50, Phê duyệt Chiến dịch,
 /// Tự động tạm dừng BudgetCap, Anti-Fraud, Phát hành lô Voucher, Giả lập xếp chồng & Báo cáo ROI BI.
 /// </summary>
+[Authorize]
 [ApiController]
 [Route("api/v1")]
 [Produces("application/json")]

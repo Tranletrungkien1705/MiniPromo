@@ -340,7 +340,11 @@ function VoucherBatchModal({ camps, onClose, onSaved }) {
       <div className="form-grid">
         <Field label="Chiến dịch áp dụng *">
           <select value={f.campaignId} onChange={e => setF({ ...f, campaignId: e.target.value })}>
+            {camps.length === 0 && <option value="">— Chưa có chiến dịch —</option>}
             {camps.map(c => <option key={c.id} value={c.id}>{c.code} — {c.name}</option>)}
+            {f.campaignId && !camps.some(c => String(c.id) === String(f.campaignId)) && (
+              <option value={f.campaignId}>Chiến dịch #{f.campaignId}</option>
+            )}
           </select>
         </Field>
         <Field label="Tên lô phát hành"><input placeholder="VD: Lô Flash Sale 12.12" value={f.batchName} onChange={e => setF({ ...f, batchName: e.target.value })} /></Field>

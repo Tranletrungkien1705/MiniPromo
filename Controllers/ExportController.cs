@@ -1,8 +1,10 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MiniPromo.Services;
 
 namespace MiniPromo.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("api/v1/export")]
 public class ExportController(IPromoExportService exportSvc) : ControllerBase

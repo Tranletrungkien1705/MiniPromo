@@ -391,7 +391,7 @@ public class PromoService(AppDbContext db, ITenantContext? tenant) : IPromoServi
 
     private async Task<(bool allowed, string? msg)> CheckAntiFraudForPlayAsync(Campaign camp, string playCode, string? phone, string? deviceFingerprint, string? ipAddress)
     {
-        var rules = await db.AntiFraudRules.IgnoreQueryFilters()
+        var rules = await db.AntiFraudRules.AsNoTracking().IgnoreQueryFilters()
             .Where(r => r.OrgId == camp.OrgId && r.IsActive)
             .ToListAsync();
         if (rules.Count == 0) return (true, null);
@@ -450,7 +450,7 @@ public class PromoService(AppDbContext db, ITenantContext? tenant) : IPromoServi
     private async Task<(bool allowed, string? msg)> CheckAntiFraudForRedeemAsync(Campaign camp, Voucher v, string? phone)
     {
         if (string.IsNullOrWhiteSpace(phone)) return (true, null);
-        var rules = await db.AntiFraudRules.IgnoreQueryFilters()
+        var rules = await db.AntiFraudRules.AsNoTracking().IgnoreQueryFilters()
             .Where(r => r.OrgId == camp.OrgId && r.IsActive && r.RuleType == AntiFraudRuleType.MaxRedemptionsPerPhone)
             .ToListAsync();
         if (rules.Count == 0) return (true, null);
