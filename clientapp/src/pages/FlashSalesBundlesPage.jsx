@@ -4,6 +4,29 @@ import { api, fmtMoney, fmtDateTime } from '../api'
 import { Icon, Badge, Flash, Field, Pager, Modal } from '../components/Ui'
 import { useVinaPageExport } from '../vinacore-ui'
 
+const MEDIA_SPLIT_RX = /(?:\r?\n|;\s*(?=https?:|data:|\/)|,\s*(?=https?:|data:|\/))/i
+
+function splitMediaUrls(raw) {
+  if (!raw) return []
+  return String(raw).split(MEDIA_SPLIT_RX).map(x => x.trim()).filter(Boolean)
+}
+
+function buildPromoSkuSvgDataUrl(code = 'SKU', name = 'Khuyến mãi', hex = '#b45309') {
+  const safeCode = String(code || 'SKU').replace(/[<>&"']/g, '').slice(0, 18)
+  const safeName = String(name || safeCode).replace(/[<>&"']/g, '').slice(0, 22)
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="0 0 160 100"><defs><linearGradient id="fg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${hex}"/><stop offset="100%" stop-color="#0f172a"/></linearGradient></defs><rect width="160" height="100" rx="10" fill="url(#fg)"/><text x="12" y="34" font-family="monospace" font-size="11" font-weight="700" fill="#fde68a">${safeCode}</text><text x="12" y="64" font-family="sans-serif" font-size="12" font-weight="700" fill="#ffffff">${safeName}</text></svg>`
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
+function readPromoFileDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = () => resolve(String(r.result || ''))
+    r.onerror = () => reject(new Error('Không đọc được tệp.'))
+    r.readAsDataURL(file)
+  })
+}
+
 export default function FlashSalesBundlesPage() {
   const nav = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -142,7 +165,20 @@ export default function FlashSalesBundlesPage() {
                     <tr key={it.id} className="clickable" data-no-row-detail="true" onClick={() => nav(`/flash-sales/${encodeURIComponent(it.slotCode)}`)}>
                       <td className="mono"><strong>{it.slotCode}</strong></td>
                       <td className="mono">{it.skuCode}</td>
-                      <td>{it.skuName}</td>
+                      <td>
+                        <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                          <img
+                            src={splitMediaUrls(it.imageUrl || '')[0] || buildPromoSkuSvgDataUrl(it.skuCode, it.skuName, '#d97706')}
+                            alt={it.skuName}
+                            style={{ width: 42, height: 28, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--border)', flexShrink: 0 }}
+                            onError={e => {
+                              const fb = buildPromoSkuSvgDataUrl(it.skuCode, it.skuName, '#d97706')
+                              if (e.currentTarget.src !== fb) e.currentTarget.src = fb
+                            }}
+                          />
+                          <span>{it.skuName}</span>
+                        </div>
+                      </td>
                       <td className="right tnum muted">{fmtMoney(it.originalPrice)}</td>
                       <td className="right tnum" style={{ fontWeight: 700, color: 'var(--brand)' }}>{fmtMoney(it.flashPrice)}</td>
                       <td className="right tnum">{it.allocatedQuota}</td>
@@ -209,7 +245,20 @@ export default function FlashSalesBundlesPage() {
                 {(bundles.items || []).map(b => (
                   <tr key={b.id}>
                     <td className="mono"><strong>{b.bundleCode}</strong></td>
-                    <td>{b.bundleName}</td>
+                    <td>
+                      <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                        <img
+                          src={splitMediaUrls(b.imageUrl || '')[0] || buildPromoSkuSvgDataUrl(b.bundleCode, b.bundleName, '#059669')}
+                          alt={b.bundleName}
+                          style={{ width: 42, height: 28, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--border)', flexShrink: 0 }}
+                          onError={e => {
+                            const fb = buildPromoSkuSvgDataUrl(b.bundleCode, b.bundleName, '#059669')
+                            if (e.currentTarget.src !== fb) e.currentTarget.src = fb
+                          }}
+                        />
+                        <span>{b.bundleName}</span>
+                      </div>
+                    </td>
                     <td>{b.skuSummary}</td>
                     <td className="right tnum muted">{fmtMoney(b.regularPriceTotal)}</td>
                     <td className="right tnum" style={{ fontWeight: 700, color: 'var(--ok)' }}>{fmtMoney(b.bundlePrice)}</td>

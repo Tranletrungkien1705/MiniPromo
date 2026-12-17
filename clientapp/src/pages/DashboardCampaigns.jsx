@@ -116,7 +116,11 @@ export function Dashboard() {
       pendingCount: d.pendingApproval ?? 0,
       countLabel: (d.pendingApproval ?? 0) > 0 ? 'chờ duyệt' : 'hồ sơ NĐ81',
       status: (d.pendingApproval ?? 0) > 0 ? 'warn' : 'ok',
-      to: '/legal-claims'
+      to: '/legal-claims',
+      passLabel: 'Phát hành Voucher',
+      passRoute: '/vouchers',
+      failLabel: 'Sửa Chiến dịch',
+      failRoute: '/campaigns'
     },
     {
       id: 'b4',
@@ -141,7 +145,11 @@ export function Dashboard() {
       pendingCount: d.blockedFraudCount ?? 0,
       countLabel: 'quy tắc/lock',
       status: (d.blockedFraudCount ?? 0) > 0 ? 'danger' : 'ok',
-      to: '/anti-fraud'
+      to: '/anti-fraud',
+      passLabel: 'Chốt Ngân sách',
+      passRoute: '/campaigns',
+      failLabel: 'Hồ sơ Gian lận NĐ81',
+      failRoute: '/antifraud-nd81'
     },
     {
       id: 'b6',
@@ -153,7 +161,11 @@ export function Dashboard() {
       count: pipeStats.ledgersCount,
       countLabel: 'bút toán',
       status: pipeStats.burnRatePct >= 80 ? 'warn' : 'ok',
-      to: '/campaigns'
+      to: '/campaigns',
+      passLabel: 'Báo cáo ROI',
+      passRoute: '/reports',
+      failLabel: 'Kiểm tra Stacking',
+      failRoute: '/simulator'
     },
     {
       id: 'b7',
@@ -178,7 +190,10 @@ export function Dashboard() {
         subtitle="Theo dõi thời gian thực từ Khai báo Kênh & Ngân sách → Stacking NĐ81 → Phát hành → Anti-Fraud → Quyết toán ROI. Chọn vai trò để lọc hoặc nhấp trực tiếp để mở màn hình."
         steps={workflowSteps}
         activeStepId={activeWfId}
-        onSelectStep={(step) => step?.to && nav(step.to)}
+        onSelectStep={(step) => {
+          const target = step?.route || step?.to
+          if (target) nav(target)
+        }}
       />
       <div className="kpi-grid">
         <div className="kpi">

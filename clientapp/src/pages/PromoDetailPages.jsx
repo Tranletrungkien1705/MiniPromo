@@ -4,6 +4,29 @@ import { api, fmtMoney, fmtDate, fmtDateTime, CAMP_STATUSES, CHANNELS, FRAUD_TYP
 import { Icon, Badge, Flash, Field, QrImg } from '../components/Ui'
 import { useVinaPageExport } from '../vinacore-ui'
 
+const MEDIA_SPLIT_RX = /(?:\r?\n|;\s*(?=https?:|data:|\/)|,\s*(?=https?:|data:|\/))/i
+
+function splitMediaUrls(raw) {
+  if (!raw) return []
+  return String(raw).split(MEDIA_SPLIT_RX).map(x => x.trim()).filter(Boolean)
+}
+
+function buildFlashSkuSvgDataUrl(code = 'SKU', name = 'Flash Sale', hex = '#d97706') {
+  const safeCode = String(code || 'SKU').replace(/[<>&"']/g, '').slice(0, 18)
+  const safeName = String(name || safeCode).replace(/[<>&"']/g, '').slice(0, 22)
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="0 0 160 100"><defs><linearGradient id="fsg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${hex}"/><stop offset="100%" stop-color="#0f172a"/></linearGradient></defs><rect width="160" height="100" rx="10" fill="url(#fsg)"/><text x="12" y="34" font-family="monospace" font-size="11" font-weight="700" fill="#fde68a">${safeCode}</text><text x="12" y="64" font-family="sans-serif" font-size="12" font-weight="700" fill="#ffffff">${safeName}</text></svg>`
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
+function readDetailMediaFileDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = () => resolve(String(r.result || ''))
+    r.onerror = () => reject(new Error('Không đọc được tệp.'))
+    r.readAsDataURL(file)
+  })
+}
+
 const toIsoDate = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '')
 
 function FullPageHeader({ backTo, backLabel, title, subtitle, badges, actions }) {
@@ -1111,6 +1134,23 @@ export function FlashSaleDetailPage() {
             <Field label="Giá gốc (đ)"><input type="number" value={skuForm.originalPrice} onChange={(e) => setSkuForm({ ...skuForm, originalPrice: e.target.value })} /></Field>
             <Field label="Giá Flash Sale (đ)"><input type="number" value={skuForm.flashPrice} onChange={(e) => setSkuForm({ ...skuForm, flashPrice: e.target.value })} /></Field>
             <Field label="Quota phân bổ"><input type="number" min="1" value={skuForm.allocatedQuota} onChange={(e) => setSkuForm({ ...skuForm, allocatedQuota: e.target.value })} /></Field>
+            <Field label="Ảnh SKU (URL hoặc tệp)">
+              <input placeholder="https://... hoặc data:image/..." value={skuForm.imageUrl || ''} onChange={(e) => setSkuForm({ ...skuForm, imageUrl: e.target.value })} />
+              <input type="file" accept="image/*" style={{ marginTop: 4 }} onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setSkuForm({ ...skuForm, imageUrl: await readDetailMediaFileDataUrl(f) }) }} />
+            </Field>
+            <Field label="Video KM (URL hoặc MP4/WebM)">
+              <input placeholder="URL video..." value={skuForm.videoUrl || ''} onChange={(e) => setSkuForm({ ...skuForm, videoUrl: e.target.value })} />
+              <input type="file" accept="video/mp4,video/webm,video/*" style={{ marginTop: 4 }} onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setSkuForm({ ...skuForm, videoUrl: await readDetailMediaFileDataUrl(f) }) }} />
+            </Field>
+            <Field label="Thể lệ PDF (URL hoặc tệp PDF)">
+              <input placeholder="URL PDF..." value={skuForm.pdfUrl || ''} onChange={(e) => setSkuForm({ ...skuForm, pdfUrl: e.target.value })} />
+              <input type="file" accept="application/pdf,.pdf" style={{ marginTop: 4 }} onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setSkuForm({ ...skuForm, pdfUrl: await readDetailMediaFileDataUrl(f) }) }} />
+            </Field>
+          </div>
+          <div className="row" style={{ marginTop: 10, gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+            <img src={splitMediaUrls(skuForm.imageUrl || '')[0] || buildFlashSkuSvgDataUrl(skuForm.skuCode || 'SKU', skuForm.skuName || 'Flash Sale')} alt={skuForm.skuName || 'SKU'} style={{ width: 96, height: 60, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)' }} />
+            <video controls preload="metadata" src={skuForm.videoUrl || undefined} poster={splitMediaUrls(skuForm.imageUrl || '')[0] || buildFlashSkuSvgDataUrl(skuForm.skuCode || 'SKU', skuForm.skuName || 'Flash Sale')} style={{ width: 180, maxHeight: 72, borderRadius: 8, background: '#0f172a' }} />
+            {skuForm.pdfUrl && <a href={skuForm.pdfUrl} target="_blank" rel="noreferrer" className="btn ghost xs">Xem PDF thể lệ ↗</a>}
           </div>
           <div className="row" style={{ marginTop: 10, gap: 8 }}>
             <button
@@ -1150,7 +1190,20 @@ export function FlashSaleDetailPage() {
                 return (
                   <tr key={it.id}>
                     <td className="mono"><strong>{it.skuCode}</strong></td>
-                    <td>{it.skuName}</td>
+                    <td>
+                      <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                        <img
+                          src={splitMediaUrls(it.imageUrl || '')[0] || buildFlashSkuSvgDataUrl(it.skuCode, it.skuName)}
+                          alt={it.skuName}
+                          style={{ width: 42, height: 28, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--border)', flexShrink: 0 }}
+                          onError={e => {
+                            const fb = buildFlashSkuSvgDataUrl(it.skuCode, it.skuName)
+                            if (e.currentTarget.src !== fb) e.currentTarget.src = fb
+                          }}
+                        />
+                        <span>{it.skuName}</span>
+                      </div>
+                    </td>
                     <td className="right tnum muted">{fmtMoney(it.originalPrice)}</td>
                     <td className="right tnum" style={{ fontWeight: 700, color: 'var(--brand)' }}>{fmtMoney(it.flashPrice)}</td>
                     <td className="right tnum"><Badge text={`-${discPct}%`} css={discPct > 50 ? 'warning' : 'success'} /></td>
