@@ -711,7 +711,7 @@ export default function AntiFraudNd81Page() {
               />
               <span>Đưa đồng thời SĐT ({blockTarget.phone}) vào danh sách đen</span>
             </label>
-            <Field label="Lý do chặn (lưu bất biến vào Audit Trail)">
+            <Field label="Lý do chặn (lưu bất biến vào nhật ký xử lý)">
               <textarea
                 rows={3}
                 value={blockForm.reason}
