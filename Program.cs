@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using MiniPromo.Data;
+using MiniPromo.Endpoints;
 using MiniPromo.Models;
 using MiniPromo.Services;
 using Serilog;
@@ -35,6 +36,7 @@ builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IPromoService, PromoService>();
 builder.Services.AddScoped<IPromoExportService, PromoExportService>();
 builder.Services.AddSingleton<StartupSeedState>();
+builder.Services.AddSingleton<AntiFraudNd81Store>();
 builder.Services.AddHttpClient();
 var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso-pw2f.onrender.com";
 var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? string.Empty;
@@ -318,6 +320,7 @@ app.MapPost("/api/import/campaigns", async (List<ImportCampaignDto> rows, AppDbC
     return Results.Ok(new { added, skipped, total = added + skipped });
 });
 
+app.MapAntiFraudNd81Endpoints();
 app.MapControllers();
 app.UseVinaCorePlatform();
 app.MapFallbackToFile("index.html");

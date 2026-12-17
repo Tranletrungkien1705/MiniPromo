@@ -139,11 +139,11 @@ public class PromoService(AppDbContext db, ITenantContext? tenant) : IPromoServi
 
     // ── Campaigns & Multi-State Approval Workflow ────────────────────────────
     public Task<List<Campaign>> CampaignsAsync() =>
-        db.Campaigns.Include(c => c.Prizes).OrderByDescending(c => c.Id).ToListAsync();
+        db.Campaigns.AsNoTracking().Include(c => c.Prizes).OrderByDescending(c => c.Id).ToListAsync();
 
     public async Task<List<Campaign>> CampaignsAsync(string? q, CampaignStatus? status, string? channel = null)
     {
-        var query = db.Campaigns.Include(c => c.Prizes).AsQueryable();
+        var query = db.Campaigns.AsNoTracking().Include(c => c.Prizes).AsQueryable();
         if (status.HasValue) query = query.Where(c => c.Status == status.Value);
         if (!string.IsNullOrWhiteSpace(channel)) query = query.Where(c => c.Channel == channel);
         var list = await query.OrderByDescending(c => c.Id).ToListAsync();
@@ -378,11 +378,11 @@ public class PromoService(AppDbContext db, ITenantContext? tenant) : IPromoServi
     // ── Budget & Anti-Fraud Helpers ──────────────────────────────────────────
     private async Task<decimal> GetCampaignSpentAsync(Campaign c)
     {
-        var prizeAwarded = await db.Prizes.IgnoreQueryFilters()
+        var prizeAwarded = await db.Prizes.AsNoTracking().IgnoreQueryFilters()
             .Where(p => p.CampaignId == c.Id)
             .Select(p => p.Value * p.Awarded)
             .ToListAsync();
-        var voucherRedeemed = await db.Vouchers.IgnoreQueryFilters()
+        var voucherRedeemed = await db.Vouchers.AsNoTracking().IgnoreQueryFilters()
             .Where(v => v.CampaignId == c.Id && v.Status == VoucherStatus.Redeemed)
             .Select(v => v.ActualDiscountApplied ?? v.DiscountValue)
             .ToListAsync();
@@ -406,7 +406,7 @@ public class PromoService(AppDbContext db, ITenantContext? tenant) : IPromoServi
                 && !string.IsNullOrWhiteSpace(phone))
             {
                 var pNorm = phone.Trim();
-                var count = await db.Entries.IgnoreQueryFilters()
+                var count = await db.Entries.AsNoTracking().IgnoreQueryFilters()
                     .CountAsync(e => e.OrgId == camp.OrgId && e.Phone == pNorm && e.CreatedAt >= cutoff);
                 if (count >= rule.MaxThreshold)
                 {
@@ -426,7 +426,7 @@ public class PromoService(AppDbContext db, ITenantContext? tenant) : IPromoServi
             else if (rule.RuleType == AntiFraudRuleType.MaxPlaysPerDevice && !string.IsNullOrWhiteSpace(deviceFingerprint))
             {
                 var dfNorm = deviceFingerprint.Trim();
-                var count = await db.Entries.IgnoreQueryFilters()
+                var count = await db.Entries.AsNoTracking().IgnoreQueryFilters()
                     .CountAsync(e => e.OrgId == camp.OrgId && e.DeviceFingerprint == dfNorm && e.CreatedAt >= cutoff);
                 if (count >= rule.MaxThreshold)
                 {
@@ -459,7 +459,7 @@ public class PromoService(AppDbContext db, ITenantContext? tenant) : IPromoServi
         foreach (var rule in rules)
         {
             var cutoff = DateTime.UtcNow.AddHours(-Math.Max(1, rule.WindowHours));
-            var count = await db.Vouchers.IgnoreQueryFilters()
+            var count = await db.Vouchers.AsNoTracking().IgnoreQueryFilters()
                 .CountAsync(x => x.OrgId == camp.OrgId && x.Status == VoucherStatus.Redeemed && x.RedeemedPhone == pNorm && x.RedeemedAt >= cutoff);
             if (count >= rule.MaxThreshold)
             {
@@ -590,10 +590,10 @@ public class PromoService(AppDbContext db, ITenantContext? tenant) : IPromoServi
     public async Task<CampaignStat> StatAsync(int campaignId)
     {
         var c = await db.Campaigns.Include(x => x.Prizes).FirstAsync(x => x.Id == campaignId);
-        var plays = await db.Entries.CountAsync(e => e.CampaignId == campaignId);
-        var wins = await db.Entries.CountAsync(e => e.CampaignId == campaignId && e.Result == PlayResult.Win);
+        var plays = await db.Entries.AsNoTracking().CountAsync(e => e.CampaignId == campaignId);
+        var wins = await db.Entries.AsNoTracking().CountAsync(e => e.CampaignId == campaignId && e.Result == PlayResult.Win);
         var awardedVal = c.Prizes.Sum(p => p.Value * p.Awarded);
-        var voucherVal = (await db.Vouchers.Where(v => v.CampaignId == campaignId && v.Status == VoucherStatus.Redeemed)
+        var voucherVal = (await db.Vouchers.AsNoTracking().Where(v => v.CampaignId == campaignId && v.Status == VoucherStatus.Redeemed)
             .Select(v => v.ActualDiscountApplied ?? v.DiscountValue).ToListAsync()).Sum();
         return new CampaignStat(c, plays, wins, c.Prizes.Sum(x => x.Quantity), c.Prizes.Sum(x => x.Remaining), awardedVal, voucherVal);
     }
@@ -603,7 +603,7 @@ public class PromoService(AppDbContext db, ITenantContext? tenant) : IPromoServi
 
     public async Task<List<Entry>> EntriesAsync(int? campaignId, PlayResult? result, string? q)
     {
-        var query = db.Entries.Include(e => e.Campaign).AsQueryable();
+        var query = db.Entries.AsNoTracking().Include(e => e.Campaign).AsQueryable();
         if (campaignId.HasValue) query = query.Where(e => e.CampaignId == campaignId.Value);
         if (result.HasValue) query = query.Where(e => e.Result == result.Value);
         var list = await query.OrderByDescending(e => e.Id).Take(1000).ToListAsync();
@@ -637,7 +637,7 @@ public class PromoService(AppDbContext db, ITenantContext? tenant) : IPromoServi
 
     public async Task<List<Voucher>> VouchersAsync(int? campaignId, VoucherStatus? status, string? q)
     {
-        var query = db.Vouchers.Include(v => v.Campaign).Include(v => v.Batch).AsQueryable();
+        var query = db.Vouchers.AsNoTracking().Include(v => v.Campaign).Include(v => v.Batch).AsQueryable();
         if (campaignId.HasValue) query = query.Where(v => v.CampaignId == campaignId.Value);
         if (status.HasValue) query = query.Where(v => v.Status == status.Value);
         var list = await query.OrderByDescending(v => v.Id).Take(1000).ToListAsync();
@@ -656,7 +656,7 @@ public class PromoService(AppDbContext db, ITenantContext? tenant) : IPromoServi
 
     public Task<List<VoucherBatch>> VoucherBatchesAsync(int? campaignId = null)
     {
-        var q = db.VoucherBatches.Include(b => b.Campaign).AsQueryable();
+        var q = db.VoucherBatches.AsNoTracking().Include(b => b.Campaign).AsQueryable();
         if (campaignId.HasValue) q = q.Where(b => b.CampaignId == campaignId.Value);
         return q.OrderByDescending(b => b.Id).ToListAsync();
     }
@@ -884,7 +884,7 @@ public class PromoService(AppDbContext db, ITenantContext? tenant) : IPromoServi
         if (rawCodes.Count == 0)
             return new(orderAmt, 0, orderAmt, 0, false, [], "Chưa nhập mã voucher nào.");
 
-        var allVouchers = await db.Vouchers.Include(v => v.Campaign).Where(v => rawCodes.Contains(v.Code)).ToListAsync();
+        var allVouchers = await db.Vouchers.AsNoTracking().Include(v => v.Campaign).Where(v => rawCodes.Contains(v.Code)).ToListAsync();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var candidates = new List<(Voucher Voucher, decimal Discount)>();
         var invalidEvals = new List<CartVoucherEval>();
@@ -1001,7 +1001,7 @@ public class PromoService(AppDbContext db, ITenantContext? tenant) : IPromoServi
 
     // ── Anti-Fraud Rules CRUD ────────────────────────────────────────────────
     public Task<List<AntiFraudRule>> AntiFraudRulesAsync() =>
-        db.AntiFraudRules.OrderByDescending(r => r.Id).ToListAsync();
+        db.AntiFraudRules.AsNoTracking().OrderByDescending(r => r.Id).ToListAsync();
 
     public async Task<(bool ok, string msg, int id)> CreateAntiFraudRuleAsync(AntiFraudRule r)
     {
@@ -1046,7 +1046,7 @@ public class PromoService(AppDbContext db, ITenantContext? tenant) : IPromoServi
 
     public async Task<List<BlockedEntry>> BlockedEntriesAsync(string? q = null)
     {
-        var list = await db.BlockedEntries.OrderByDescending(b => b.Id).Take(500).ToListAsync();
+        var list = await db.BlockedEntries.AsNoTracking().OrderByDescending(b => b.Id).Take(500).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
         {
             var term = q.Trim();
@@ -1062,7 +1062,7 @@ public class PromoService(AppDbContext db, ITenantContext? tenant) : IPromoServi
 
     // ── Orgs Multi-Tenant CRUD ───────────────────────────────────────────────
     public Task<List<Org>> OrgsAsync() =>
-        db.Orgs.IgnoreQueryFilters().OrderBy(o => o.CreatedAt).ToListAsync();
+        db.Orgs.AsNoTracking().IgnoreQueryFilters().OrderBy(o => o.CreatedAt).ToListAsync();
 
     public async Task<(bool ok, string msg, Org? org)> CreateOrgAsync(Org input)
     {
@@ -1120,16 +1120,16 @@ public class PromoService(AppDbContext db, ITenantContext? tenant) : IPromoServi
     // ── Dashboard & Campaign ROI BI Report ───────────────────────────────────
     public async Task<PromoDash> DashboardAsync()
     {
-        var camps = await db.Campaigns.Include(c => c.Prizes).ToListAsync();
-        var plays = await db.Entries.CountAsync();
-        var wins = await db.Entries.CountAsync(e => e.Result == PlayResult.Win);
-        var blockedCount = await db.BlockedEntries.CountAsync();
+        var camps = await db.Campaigns.AsNoTracking().Include(c => c.Prizes).ToListAsync();
+        var plays = await db.Entries.AsNoTracking().CountAsync();
+        var wins = await db.Entries.AsNoTracking().CountAsync(e => e.Result == PlayResult.Win);
+        var blockedCount = await db.BlockedEntries.AsNoTracking().CountAsync();
         decimal awarded = 0;
         var stats = new List<CampaignStat>();
         foreach (var c in camps)
         {
-            var p = await db.Entries.CountAsync(e => e.CampaignId == c.Id);
-            var w = await db.Entries.CountAsync(e => e.CampaignId == c.Id && e.Result == PlayResult.Win);
+            var p = await db.Entries.AsNoTracking().CountAsync(e => e.CampaignId == c.Id);
+            var w = await db.Entries.AsNoTracking().CountAsync(e => e.CampaignId == c.Id && e.Result == PlayResult.Win);
             var av = c.Prizes.Sum(x => x.Value * x.Awarded);
             awarded += av;
             stats.Add(new CampaignStat(c, p, w, c.Prizes.Sum(x => x.Quantity), c.Prizes.Sum(x => x.Remaining), av));
@@ -1148,10 +1148,10 @@ public class PromoService(AppDbContext db, ITenantContext? tenant) : IPromoServi
 
     public async Task<object> PromoBiAsync()
     {
-        var camps = await db.Campaigns.Include(c => c.Prizes).OrderByDescending(c => c.Id).ToListAsync();
-        var entries = await db.Entries.ToListAsync();
-        var vouchers = await db.Vouchers.ToListAsync();
-        var blocked = await db.BlockedEntries.OrderByDescending(b => b.Id).ToListAsync();
+        var camps = await db.Campaigns.AsNoTracking().Include(c => c.Prizes).OrderByDescending(c => c.Id).ToListAsync();
+        var entries = await db.Entries.AsNoTracking().ToListAsync();
+        var vouchers = await db.Vouchers.AsNoTracking().ToListAsync();
+        var blocked = await db.BlockedEntries.AsNoTracking().OrderByDescending(b => b.Id).ToListAsync();
 
         var campaignRows = new List<object>();
         decimal totalCap = 0, totalUsed = 0, totalPrizeCost = 0, totalVoucherCost = 0, totalGmv = 0;

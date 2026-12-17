@@ -152,6 +152,14 @@ export const api = {
   exportFilingsXlsx: () => downloadBlob('/trade-filings/export.xlsx', 'minipromo-nd81.xlsx'),
   exportFilingsPdf: () => downloadBlob('/trade-filings/export.pdf', 'minipromo-nd81.pdf'),
 
+  // Anti-Fraud Voucher Guard & Hồ sơ Sở Công Thương NĐ 81/128
+  afNd81Summary: () => req('/antifraud-nd81/summary'),
+  afNd81Alerts: (p) => req(`/antifraud-nd81/alerts${qs(p)}`),
+  afNd81BlockDevice: (id, b) => req(`/antifraud-nd81/alerts/${id}/block-device`, { method: 'POST', body: b || {} }),
+  afNd81BatchBlock: (b) => req('/antifraud-nd81/alerts/batch-block', { method: 'POST', body: b }),
+  afNd81Dossiers: (p) => req(`/antifraud-nd81/dossiers${qs(p)}`),
+  afNd81CreateDossier: (b) => req('/antifraud-nd81/dossiers', { method: 'POST', body: b }),
+
   qrSvgUrl: (text) => `${base}/public/qr.svg?text=${encodeURIComponent(text || 'MINIPROMO')}`,
   exportPromoXlsx: () => downloadBlob('/export/promo.xlsx', 'khuyen-mai-voucher.xlsx'),
   exportPromoPdf: () => downloadBlob('/export/promo.pdf', 'bao-cao-khuyen-mai.pdf'),

@@ -59,7 +59,7 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
     [HttpGet("rules")]
     public async Task<IActionResult> ListRules([FromQuery] string? q = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
     {
-        var all = await db.PromotionRules.OrderByDescending(x => x.Priority).ToListAsync();
+        var all = await db.PromotionRules.AsNoTracking().OrderByDescending(x => x.Priority).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
         {
             var t = q.Trim();
@@ -116,7 +116,7 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
 
     [HttpGet("stacking-matrix")]
     public async Task<IActionResult> ListStackingMatrix() =>
-        Ok(await db.StackingMatrices.OrderBy(x => x.MatrixCode).ToListAsync());
+        Ok(await db.StackingMatrices.AsNoTracking().OrderBy(x => x.MatrixCode).ToListAsync());
 
     [HttpPost("stacking-matrix")]
     public async Task<IActionResult> UpsertStackingMatrix([FromBody] StackingMatrix dto)
@@ -156,9 +156,9 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
         var orderAmt = Math.Max(0, req.OrderAmount);
         var qty = Math.Max(1, req.TotalQty);
         var codes = (req.VoucherCodes ?? []).Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim().ToUpperInvariant()).Distinct().ToList();
-        var vouchers = await db.Vouchers.Include(v => v.Campaign).Where(v => codes.Contains(v.Code)).ToListAsync();
-        var rules = await db.PromotionRules.Where(r => r.IsActive).ToListAsync();
-        var matrices = await db.StackingMatrices.Where(m => m.IsActive).ToListAsync();
+        var vouchers = await db.Vouchers.AsNoTracking().Include(v => v.Campaign).Where(v => codes.Contains(v.Code)).ToListAsync();
+        var rules = await db.PromotionRules.AsNoTracking().Where(r => r.IsActive).ToListAsync();
+        var matrices = await db.StackingMatrices.AsNoTracking().Where(m => m.IsActive).ToListAsync();
         var capPct = req.IsConcentratedPromo ? 100m : 50m; // NĐ 81/2018 & 128/2024: 50% cap unless concentrated promo
 
         var candidates = new List<(string Code, string Name, string Group, bool Stackable, int Priority, decimal Discount, string Source)>();
@@ -264,7 +264,7 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
     [HttpGet("rules/export.xlsx")]
     public async Task<IActionResult> ExportRulesXlsx()
     {
-        var rules = await db.PromotionRules.OrderByDescending(x => x.Priority).ToListAsync();
+        var rules = await db.PromotionRules.AsNoTracking().OrderByDescending(x => x.Priority).ToListAsync();
         var rows = rules.Select(r => new[] { r.RuleCode, r.RuleName, r.TriggerType, $"{r.MinOrderAmount:N0}", r.DiscountType == VoucherDiscountType.Percent ? $"{r.DiscountPercent}%" : $"{r.DiscountValue:N0}đ", r.StackingGroup, r.StackingPolicy, r.Priority.ToString() }).ToList();
         return File(BuildXlsx("PromotionRules", new[] { "Mã Rule", "Tên quy tắc", "Điều kiện", "Đơn tối thiểu", "Ưu đãi", "Nhóm Stack", "Chính sách", "Ưu tiên" }, rows),
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"minipromo-rules-{DateTime.Now:yyyyMMdd}.xlsx");
@@ -273,7 +273,7 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
     [HttpGet("rules/export.pdf")]
     public async Task<IActionResult> ExportRulesPdf()
     {
-        var rules = await db.PromotionRules.OrderByDescending(x => x.Priority).ToListAsync();
+        var rules = await db.PromotionRules.AsNoTracking().OrderByDescending(x => x.Priority).ToListAsync();
         var rows = rules.Select(r => (IReadOnlyList<string>)new[] { r.RuleCode, r.RuleName, r.TriggerType, $"{r.MinOrderAmount:N0}đ", r.DiscountType == VoucherDiscountType.Percent ? $"{r.DiscountPercent}%" : $"{r.DiscountValue:N0}đ", r.StackingGroup, r.StackingPolicy }).ToList();
         return File(BuildPdf("MA TRẬN QUY TẮC & XẾP CHỒNG KHUYẾN MÃI", $"Tổng {rules.Count} Promotion Rules", new() { "Mã Rule", "Tên quy tắc", "Trigger", "Đơn tối thiểu", "Giảm", "Nhóm", "Policy" }, new() { 1.2, 2.5, 1.0, 1.2, 1.0, 1.1, 1.0 }, rows),
             "application/pdf", $"minipromo-rules-{DateTime.Now:yyyyMMdd}.pdf");
@@ -285,8 +285,8 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
     [HttpGet("flash-sales")]
     public async Task<IActionResult> ListFlashSales()
     {
-        var slots = await db.FlashSaleSlots.Include(s => s.Items).OrderByDescending(s => s.StartAt).ToListAsync();
-        var reservations = await db.StockReservations.OrderByDescending(r => r.CreatedAt).Take(50).ToListAsync();
+        var slots = await db.FlashSaleSlots.AsNoTracking().Include(s => s.Items).OrderByDescending(s => s.StartAt).ToListAsync();
+        var reservations = await db.StockReservations.AsNoTracking().OrderByDescending(r => r.CreatedAt).Take(50).ToListAsync();
         return Ok(new
         {
             slots = slots.Select(s => new
@@ -468,7 +468,7 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
 
     [HttpGet("bundles")]
     public async Task<IActionResult> ListBundles([FromQuery] int page = 1, [FromQuery] int pageSize = 15) =>
-        Ok(PromoService.Paginate(await db.Bundles.OrderBy(x => x.BundleCode).ToListAsync(), page, pageSize));
+        Ok(PromoService.Paginate(await db.Bundles.AsNoTracking().OrderBy(x => x.BundleCode).ToListAsync(), page, pageSize));
 
     [HttpPost("bundles")]
     public async Task<IActionResult> UpsertBundle([FromBody] Bundle dto)
@@ -508,8 +508,8 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
     [HttpGet("serial-batches")]
     public async Task<IActionResult> ListSerialBatches([FromQuery] int page = 1, [FromQuery] int pageSize = 15)
     {
-        var batches = await db.SerialBatches.OrderByDescending(x => x.CreatedAt).ToListAsync();
-        var recentCodes = await db.SerialCodes.OrderByDescending(x => x.Id).Take(50).ToListAsync();
+        var batches = await db.SerialBatches.AsNoTracking().OrderByDescending(x => x.CreatedAt).ToListAsync();
+        var recentCodes = await db.SerialCodes.AsNoTracking().OrderByDescending(x => x.Id).Take(50).ToListAsync();
         return Ok(new { paged = PromoService.Paginate(batches, page, pageSize), recentCodes });
     }
 
@@ -564,7 +564,7 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
     [HttpGet("flash-sales/export.xlsx")]
     public async Task<IActionResult> ExportFlashSalesXlsx()
     {
-        var items = await db.FlashSaleItems.Include(i => i.Slot).ToListAsync();
+        var items = await db.FlashSaleItems.AsNoTracking().Include(i => i.Slot).ToListAsync();
         var rows = items.Select(i => new[] { i.Slot?.SlotCode ?? "-", i.SkuCode, i.SkuName, $"{i.OriginalPrice:N0}", $"{i.FlashPrice:N0}", i.AllocatedQuota.ToString(), i.SoldQty.ToString(), i.ReservedQty.ToString(), i.RemainingQty.ToString() }).ToList();
         return File(BuildXlsx("FlashSales", new[] { "Khung giờ", "SKU", "Tên SP", "Giá gốc", "Giá Flash", "Quota", "Đã bán", "Đang giữ", "Còn lại" }, rows),
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"minipromo-flashsales-{DateTime.Now:yyyyMMdd}.xlsx");
@@ -573,7 +573,7 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
     [HttpGet("flash-sales/export.pdf")]
     public async Task<IActionResult> ExportFlashSalesPdf()
     {
-        var items = await db.FlashSaleItems.Include(i => i.Slot).ToListAsync();
+        var items = await db.FlashSaleItems.AsNoTracking().Include(i => i.Slot).ToListAsync();
         var rows = items.Select(i => (IReadOnlyList<string>)new[] { i.Slot?.SlotCode ?? "-", i.SkuCode, i.SkuName, $"{i.FlashPrice:N0}đ", i.AllocatedQuota.ToString(), i.SoldQty.ToString(), i.ReservedQty.ToString(), i.RemainingQty.ToString() }).ToList();
         return File(BuildPdf("BẢNG PHÂN BỔ QUOTA & TỒN KHO GIỮ CHỖ FLASH SALE", $"Tổng {items.Count} SKU Flash Sale", new() { "Khung giờ", "SKU", "Tên SP", "Giá Flash", "Quota", "Bán", "Lock", "Còn" }, new() { 1.3, 1.3, 2.5, 1.1, 0.7, 0.7, 0.7, 0.7 }, rows),
             "application/pdf", $"minipromo-flashsales-{DateTime.Now:yyyyMMdd}.pdf");
@@ -585,7 +585,7 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
     [HttpGet("budget-ledgers")]
     public async Task<IActionResult> ListBudgetLedgers([FromQuery] string? q = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
     {
-        var all = await db.BudgetLedgers.OrderByDescending(x => x.CreatedAt).ToListAsync();
+        var all = await db.BudgetLedgers.AsNoTracking().OrderByDescending(x => x.CreatedAt).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
         {
             var t = q.Trim();
@@ -597,10 +597,10 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
     [HttpGet("reports/promo-bi-deep")]
     public async Task<IActionResult> DeepBiFunnel()
     {
-        var vouchers = await db.Vouchers.ToListAsync();
-        var serials = await db.SerialCodes.ToListAsync();
-        var slots = await db.FlashSaleItems.ToListAsync();
-        var camps = await db.Campaigns.ToListAsync();
+        var vouchers = await db.Vouchers.AsNoTracking().ToListAsync();
+        var serials = await db.SerialCodes.AsNoTracking().ToListAsync();
+        var slots = await db.FlashSaleItems.AsNoTracking().ToListAsync();
+        var camps = await db.Campaigns.AsNoTracking().ToListAsync();
 
         var totalAllocated = slots.Sum(s => s.AllocatedQuota);
         var totalSold = slots.Sum(s => s.SoldQty);
@@ -632,7 +632,7 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
     [HttpGet("budget-ledgers/export.xlsx")]
     public async Task<IActionResult> ExportBudgetXlsx()
     {
-        var all = await db.BudgetLedgers.OrderByDescending(x => x.CreatedAt).ToListAsync();
+        var all = await db.BudgetLedgers.AsNoTracking().OrderByDescending(x => x.CreatedAt).ToListAsync();
         var rows = all.Select(b => new[] { b.CreatedAt.ToString("dd/MM/yyyy HH:mm"), b.CampaignCode, b.EntryType, b.RefCode, $"{b.Amount:N0}", $"{b.BalanceAfter:N0}", b.Note }).ToList();
         return File(BuildXlsx("BudgetLedger", new[] { "Thời điểm", "Chiến dịch", "Loại bút toán", "Mã tham chiếu", "Số tiền (đ)", "Số dư còn", "Diễn giải" }, rows),
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"minipromo-budget-ledger-{DateTime.Now:yyyyMMdd}.xlsx");
@@ -641,7 +641,7 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
     [HttpGet("budget-ledgers/export.pdf")]
     public async Task<IActionResult> ExportBudgetPdf()
     {
-        var all = await db.BudgetLedgers.OrderByDescending(x => x.CreatedAt).ToListAsync();
+        var all = await db.BudgetLedgers.AsNoTracking().OrderByDescending(x => x.CreatedAt).ToListAsync();
         var rows = all.Select(b => (IReadOnlyList<string>)new[] { b.CreatedAt.ToString("dd/MM HH:mm"), b.CampaignCode, b.EntryType, b.RefCode, $"{b.Amount:N0}đ", $"{b.BalanceAfter:N0}đ", b.Note }).ToList();
         return File(BuildPdf("SỔ CÁI BIẾN ĐỘNG NGÂN SÁCH KHUYẾN MÃI (BUDGET LEDGER)", $"Tổng {all.Count} bút toán", new() { "Thời điểm", "Chiến dịch", "Loại", "Tham chiếu", "Số tiền", "Số dư", "Diễn giải" }, new() { 1.1, 1.2, 0.9, 1.1, 1.1, 1.1, 2.5 }, rows),
             "application/pdf", $"minipromo-budget-ledger-{DateTime.Now:yyyyMMdd}.pdf");
@@ -652,7 +652,7 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
     // =========================================================================
     [HttpGet("trade-filings")]
     public async Task<IActionResult> ListFilings([FromQuery] int page = 1, [FromQuery] int pageSize = 15) =>
-        Ok(PromoService.Paginate(await db.TradeDeptFilings.OrderByDescending(x => x.RegisteredAt).ToListAsync(), page, pageSize));
+        Ok(PromoService.Paginate(await db.TradeDeptFilings.AsNoTracking().OrderByDescending(x => x.RegisteredAt).ToListAsync(), page, pageSize));
 
     [HttpPost("trade-filings")]
     public async Task<IActionResult> UpsertFiling([FromBody] TradeDeptFiling dto)
@@ -700,7 +700,7 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
 
     [HttpGet("claims")]
     public async Task<IActionResult> ListClaims([FromQuery] int page = 1, [FromQuery] int pageSize = 15) =>
-        Ok(PromoService.Paginate(await db.ClaimFulfillments.OrderByDescending(x => x.CreatedAt).ToListAsync(), page, pageSize));
+        Ok(PromoService.Paginate(await db.ClaimFulfillments.AsNoTracking().OrderByDescending(x => x.CreatedAt).ToListAsync(), page, pageSize));
 
     [HttpPost("claims")]
     public async Task<IActionResult> CreateClaim([FromBody] ClaimFulfillment dto)
@@ -741,7 +741,7 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
     [HttpGet("trade-filings/export.xlsx")]
     public async Task<IActionResult> ExportFilingsXlsx()
     {
-        var all = await db.TradeDeptFilings.OrderByDescending(x => x.RegisteredAt).ToListAsync();
+        var all = await db.TradeDeptFilings.AsNoTracking().OrderByDescending(x => x.RegisteredAt).ToListAsync();
         var rows = all.Select(f => new[] { f.FilingNo, f.CampaignCode, f.AuthorityName, f.PromoForm, $"{f.TotalPrizeValue:N0}", $"{f.MaxDiscountPctApplied:0}%", f.IsConcentratedProgram ? "KM Tập trung" : "Chuẩn 50%", $"{f.UnclaimedPrizeValue:N0}", $"{f.StateDutyPayable50Pct:N0}", f.FilingStatus }).ToList();
         return File(BuildXlsx("HoSoNghidinh81", new[] { "Số văn bản", "Chiến dịch", "Cơ quan tiếp nhận", "Hình thức", "Tổng GT giải", "Mức giảm max%", "Chương trình", "Giải không người nhận", "Nộp NSNN 50%", "Trạng thái" }, rows),
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"minipromo-nd81-{DateTime.Now:yyyyMMdd}.xlsx");
@@ -750,7 +750,7 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
     [HttpGet("trade-filings/export.pdf")]
     public async Task<IActionResult> ExportFilingsPdf()
     {
-        var all = await db.TradeDeptFilings.OrderByDescending(x => x.RegisteredAt).ToListAsync();
+        var all = await db.TradeDeptFilings.AsNoTracking().OrderByDescending(x => x.RegisteredAt).ToListAsync();
         var rows = all.Select(f => (IReadOnlyList<string>)new[] { f.FilingNo, f.CampaignCode, f.AuthorityName, $"{f.TotalPrizeValue:N0}đ", $"{f.MaxDiscountPctApplied:0}%", $"{f.UnclaimedPrizeValue:N0}đ", $"{f.StateDutyPayable50Pct:N0}đ", f.FilingStatus }).ToList();
         return File(BuildPdf("HỒ SƠ CÔNG BỐ SỞ CÔNG THƯƠNG & NGHỊ ĐỊNH 81/2018", $"Tổng {all.Count} hồ sơ pháp lý", new() { "Số văn bản", "Chiến dịch", "Cơ quan", "Tổng giải", "Max%", "Giải tồn", "Nộp NS 50%", "Trạng thái" }, new() { 1.4, 1.0, 1.8, 1.1, 0.7, 1.1, 1.1, 0.9 }, rows),
             "application/pdf", $"minipromo-nd81-{DateTime.Now:yyyyMMdd}.pdf");

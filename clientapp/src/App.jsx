@@ -21,6 +21,7 @@ import Decree81AndClaimsPage from './pages/Decree81AndClaimsPage'
 import { CampaignCreatePage, CampaignDetailPage, FlashSaleDetailPage, SerialBatchDetailPage } from './pages/PromoDetailPages'
 import FraudAlertDetailPage from './pages/FraudAlertDetailPage'
 import StackingRuleDetailPage from './pages/StackingRuleDetailPage'
+import AntiFraudNd81Page from './pages/AntiFraudNd81Page'
 
 const MODULES = [
   {
@@ -44,9 +45,10 @@ const MODULES = [
   },
   {
     key: 'control', label: 'Anti-Fraud & Kiểm soát', icon: 'shield', path: '/anti-fraud',
-    match: (p) => p.startsWith('/anti-fraud') || p.startsWith('/fraud-alerts') || p.startsWith('/entries') || p.startsWith('/simulator'),
+    match: (p) => p.startsWith('/anti-fraud') || p.startsWith('/antifraud-nd81') || p.startsWith('/fraud-alerts') || p.startsWith('/entries') || p.startsWith('/simulator'),
     subs: [
       { to: '/anti-fraud', label: 'Anti-Fraud & Giữ chỗ Tồn kho', icon: 'shield', group: 'Chống gian lận & Kiểm soát' },
+      { to: '/antifraud-nd81', label: 'Chống Gian lận & NĐ 81/128', icon: 'shield', group: 'Chống gian lận & Kiểm soát' },
       { to: '/entries', label: 'Lịch sử lượt chơi & Trao thưởng', icon: 'list', group: 'Chống gian lận & Kiểm soát' },
       { to: '/simulator', label: 'Giả lập Xếp chồng NĐ81', icon: 'cart', group: 'Chống gian lận & Kiểm soát' }
     ]
@@ -232,6 +234,7 @@ function Layout({ orgState }) {
       { label: 'Kho mã Voucher & Phát hành lô hàng loạt', cat: 'Voucher', to: '/vouchers' },
       { label: 'Giả lập Giỏ hàng & Xếp chồng Voucher', cat: 'Simulator', to: '/simulator' },
       { label: 'Quy tắc Chống gian lận (Anti-Fraud) & Nhật ký chặn', cat: 'Bảo vệ', to: '/anti-fraud' },
+      { label: 'Chống Gian lận Voucher & Hồ sơ Sở CT NĐ 81/128', cat: 'Bảo vệ & Pháp lý', to: '/antifraud-nd81' },
       { label: 'Quản trị Tổ chức & Chuyển Tenant', cat: 'Hệ thống', to: '/masters/orgs' }
     ]
     const q = cmdQ.trim().toLowerCase()
@@ -482,6 +485,7 @@ export default function App() {
           <Route path="flash-sales/:slotCode" element={<FlashSaleDetailPage />} />
           <Route path="serial-batches/:code" element={<SerialBatchDetailPage />} />
           <Route path="anti-fraud" element={<AntiFraud />} />
+          <Route path="antifraud-nd81" element={<AntiFraudNd81Page />} />
           <Route path="fraud-alerts/:id" element={<FraudAlertDetailPage />} />
           <Route path="legal-claims" element={<Decree81AndClaimsPage />} />
           <Route path="simulator" element={<CartSimulator />} />
