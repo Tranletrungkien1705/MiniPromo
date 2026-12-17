@@ -68,7 +68,7 @@ const findSub = (p) => ALL_SUBS.find(s => p === s.to || (s.to !== '/' && p.toLow
 // Màn hình không dạng bảng/báo cáo: tuyệt đối không hiển thị nút xuất tệp
 const EXPORT_BLOCKED_PREFIXES = ['/simulator', '/play']
 
-function Layout({ orgState }) {
+function Layout({ orgState, reloadOrgs }) {
   const loc = useLocation()
   const nav = useNavigate()
   const [ssoError, setSsoError] = useState(() => new URLSearchParams(window.location.search).get('sso_error') || '')
@@ -160,6 +160,7 @@ function Layout({ orgState }) {
   useEffect(() => {
     if (session.authenticated) {
       try { sessionStorage.removeItem('vc_sso_retried') } catch {}
+      reloadOrgs?.()
       return
     }
     if (!session.checked) return
@@ -467,12 +468,11 @@ function Layout({ orgState }) {
 export default function App() {
   const [orgState, setOrgState] = useState({ currentOrgId: '', items: [] })
   const reloadOrgs = () => api.orgs().then(r => setOrgState(r.data)).catch(() => {})
-  useEffect(() => { reloadOrgs() }, [])
 
   return (
     <VinaPageExportProvider>
       <Routes>
-        <Route path="/" element={<Layout orgState={orgState} />}>
+        <Route path="/" element={<Layout orgState={orgState} reloadOrgs={reloadOrgs} />}>
           <Route index element={<Dashboard />} />
           <Route path="campaigns" element={<Campaigns />} />
           <Route path="campaigns/new" element={<CampaignCreatePage />} />
