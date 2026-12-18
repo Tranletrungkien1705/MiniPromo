@@ -160,6 +160,21 @@ export const api = {
   afNd81Dossiers: (p) => req(`/antifraud-nd81/dossiers${qs(p)}`),
   afNd81CreateDossier: (b) => req('/antifraud-nd81/dossiers', { method: 'POST', body: b }),
 
+  // Routing Forms, Weighted Round-Robin & No-Show Recovery
+  routingForms: (p) => req(`/routing-forms${qs(p)}`),
+  upsertRoutingForm: (b) => req('/routing-forms', { method: 'POST', body: b }),
+  evaluateRoutingForm: (id, b) => req(`/routing-forms/${id}/evaluate`, { method: 'POST', body: b }),
+  assignmentPolicies: (p) => req(`/assignment-policies${qs(p)}`),
+  upsertAssignmentPolicy: (b) => req('/assignment-policies', { method: 'POST', body: b }),
+  pickNextRoundRobin: (b) => req('/assignments/round-robin/next', { method: 'POST', body: b }),
+  bookings: (p) => req(`/bookings${qs(p)}`),
+  markBookingNoShow: (id, b) => req(`/bookings/${id}/mark-noshow`, { method: 'POST', body: b || {} }),
+  markBookingRedeemed: (id) => req(`/bookings/${id}/redeem`, { method: 'POST' }),
+  reengageCampaignNoShow: (campaignId, b) => req(`/campaigns/${campaignId}/reengage-noshow`, { method: 'POST', body: b || {} }),
+  reengagements: (p) => req(`/reengagements${qs(p)}`),
+  advanceReengagement: (id, b) => req(`/reengagements/${id}/advance`, { method: 'POST', body: b || {} }),
+  savedViewsCatalog: (screenKey) => req(`/saved-views/catalog${qs({ screenKey })}`),
+
   qrSvgUrl: (text) => `${base}/public/qr.svg?text=${encodeURIComponent(text || 'MINIPROMO')}`,
   exportPromoXlsx: () => downloadBlob('/export/promo.xlsx', 'khuyen-mai-voucher.xlsx'),
   exportPromoPdf: () => downloadBlob('/export/promo.pdf', 'bao-cao-khuyen-mai.pdf'),

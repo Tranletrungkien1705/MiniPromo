@@ -25,6 +25,7 @@ export function Dashboard() {
   })
   const [openCampId, setOpenCampId] = useState(null)
   const [openEntry, setOpenEntry] = useState(null)
+  const [dashFilter, setDashFilter] = useState({ status: '', channel: '' })
 
   const load = async () => {
     const [rd, rc, re] = await Promise.all([api.dashboard(), api.campaigns({ page: 1, pageSize: 15 }), api.entries({ page: 1, pageSize: 15 })])
@@ -261,11 +262,26 @@ export function Dashboard() {
           <h2 className="card-title">Chiến dịch khuyến mãi & Kiểm soát Ngân sách</h2>
           <button type="button" className="btn ghost sm" onClick={() => nav('/campaigns')}>Xem tất cả & Phê duyệt ›</button>
         </div>
+        <VinaSavedViewsBar
+          appCode="minipromo"
+          screenKey="dashboard-campaigns"
+          apiBaseUrl="/api/v1/saved-views"
+          currentFilters={dashFilter}
+          defaultViews={[
+            { id: 'dash-live', name: 'Đang chạy Live', isPinned: true, filters: { status: '1', channel: '' } },
+            { id: 'dash-tiktok', name: 'TikTok Shop', isPinned: false, filters: { status: '', channel: 'TikTok Shop' } }
+          ]}
+          onApplyView={(f) => setDashFilter({ status: f.status !== undefined ? String(f.status) : '', channel: f.channel || '' })}
+          onResetFilters={() => setDashFilter({ status: '', channel: '' })}
+        />
         <div className="table-wrap">
           <table data-no-row-detail="true">
             <thead><tr><th>Mã</th><th>Tên chiến dịch</th><th>Kênh</th><th>Thời gian</th><th className="right">Ngân sách đã chi / Trần</th><th>Trạng thái</th><th></th></tr></thead>
             <tbody>
-              {camps.slice(0, 8).map(c => (
+              {camps
+                .filter(c => (!dashFilter.status || String(c.status) === dashFilter.status) && (!dashFilter.channel || c.channel === dashFilter.channel))
+                .slice(0, 8)
+                .map(c => (
                 <tr key={c.id} className="clickable" data-no-row-detail="true" onClick={() => nav(`/campaigns/${encodeURIComponent(c.code)}`)}>
                   <td className="mono" style={{ fontWeight: 600 }}>{c.code}</td>
                   <td><div className="cell-ellipsis" style={{ fontWeight: 600 }}>{c.name}</div></td>
@@ -410,7 +426,8 @@ export function Campaigns() {
           currentFilters={{ q, status, channel }}
           defaultViews={[
             { id: 'live-campaigns', name: 'Đang chạy Live', isPinned: true, filters: { status: '1' } },
-            { id: 'pending-cfo', name: 'Chờ duyệt Ngân sách', isPinned: true, filters: { status: '0' } },
+            { id: 'pending-cfo', name: 'Chờ duyệt Ngân sách', isPinned: true, filters: { status: '3' } },
+            { id: 'draft-campaigns', name: 'Bản nháp', isPinned: false, filters: { status: '0' } },
             { id: 'tiktok-shop', name: 'Kênh TikTok Shop', isPinned: false, filters: { channel: 'TikTok Shop' } },
           ]}
           onApplyView={(f) => {

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, fmtMoney } from '../api'
 import { Icon, Badge, Flash, Field, Pager, Modal } from '../components/Ui'
-import { useVinaPageExport } from '../vinacore-ui'
+import { VinaSavedViewsBar, useVinaPageExport } from '../vinacore-ui'
 
 export default function RulesAndStackingPage() {
   const nav = useNavigate()
@@ -86,6 +86,25 @@ export default function RulesAndStackingPage() {
               <button type="button" className="btn sm" onClick={() => setRuleModal({ ruleCode: '', ruleName: '', triggerType: 'CartTotal', minOrderAmount: 500000, minQty: 1, discountType: 1, discountPercent: 10, discountValue: 0, maxDiscountAmount: 200000, stackingGroup: 'CART_RULE', stackingPolicy: 'Stackable', priority: 90, isActive: true })}><Icon name="plus" size={14} /> Thêm Quy tắc</button>
             </div>
           </div>
+
+          <VinaSavedViewsBar
+            appCode="minipromo"
+            screenKey="rules"
+            apiBaseUrl="/api/v1/saved-views"
+            currentFilters={{ q }}
+            defaultViews={[
+              { id: 'vip-rules', name: 'Ưu đãi VIP', isPinned: true, filters: { q: 'VIP' } },
+              { id: 'b2b-rules', name: 'Chiết khấu B2B', isPinned: false, filters: { q: 'B2B' } }
+            ]}
+            onApplyView={(f) => {
+              setQ(f.q || '')
+              setPage(1)
+            }}
+            onResetFilters={() => {
+              setQ('')
+              setPage(1)
+            }}
+          />
 
           <div className="filter-bar">
             <div className="f-item" style={{ maxWidth: 280 }}>

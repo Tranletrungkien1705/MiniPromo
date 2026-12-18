@@ -22,16 +22,18 @@ import { CampaignCreatePage, CampaignDetailPage, FlashSaleDetailPage, SerialBatc
 import FraudAlertDetailPage from './pages/FraudAlertDetailPage'
 import StackingRuleDetailPage from './pages/StackingRuleDetailPage'
 import AntiFraudNd81Page from './pages/AntiFraudNd81Page'
+import RoutingFormsPage from './pages/RoutingFormsPage'
 
 const MODULES = [
   {
     key: 'setup', label: 'Đầu vào & Thiết lập', icon: 'flag', path: '/campaigns',
-    match: (p) => p.startsWith('/masters/orgs') || p.startsWith('/campaigns') || p.startsWith('/rules') || p.startsWith('/stacking-rules') || p.startsWith('/flash-sales') || p.startsWith('/serial-batches'),
+    match: (p) => p.startsWith('/masters/orgs') || p.startsWith('/campaigns') || p.startsWith('/rules') || p.startsWith('/stacking-rules') || p.startsWith('/flash-sales') || p.startsWith('/serial-batches') || p.startsWith('/routing-forms'),
     subs: [
       { to: '/masters/orgs', label: 'Tổ chức, Kênh & Multi-Tenant', icon: 'org', group: 'Chuẩn bị chương trình' },
       { to: '/campaigns', label: 'Chiến dịch & Trần Ngân sách', icon: 'flag', group: 'Chuẩn bị chương trình' },
       { to: '/rules', label: 'Quy tắc & Ma trận Stacking', icon: 'list', group: 'Chuẩn bị chương trình' },
-      { to: '/flash-sales', label: 'Flash Sale, Combo & Serial', icon: 'spark', group: 'Chuẩn bị chương trình' }
+      { to: '/flash-sales', label: 'Flash Sale, Combo & Serial', icon: 'spark', group: 'Chuẩn bị chương trình' },
+      { to: '/routing-forms', label: 'Định tuyến, Round-Robin & No-Show', icon: 'list', group: 'Chuẩn bị chương trình' }
     ]
   },
   {
@@ -244,6 +246,7 @@ function Layout({ orgState, reloadOrgs }) {
       { label: 'Giả lập Giỏ hàng & Xếp chồng Voucher', cat: 'Simulator', to: '/simulator' },
       { label: 'Quy tắc Chống gian lận (Anti-Fraud) & Nhật ký chặn', cat: 'Bảo vệ', to: '/anti-fraud' },
       { label: 'Chống Gian lận Voucher & Hồ sơ Sở CT NĐ 81/128', cat: 'Bảo vệ & Pháp lý', to: '/antifraud-nd81' },
+      { label: 'Form Định tuyến, Weighted Round-Robin & Khôi phục No-Show', cat: 'Phân bổ Sales', to: '/routing-forms' },
       { label: 'Quản trị Tổ chức & Chuyển Tenant', cat: 'Hệ thống', to: '/masters/orgs' }
     ]
     const q = cmdQ.trim().toLowerCase()
@@ -499,6 +502,7 @@ export default function App() {
           <Route path="antifraud-nd81" element={<AntiFraudNd81Page />} />
           <Route path="fraud-alerts/:id" element={<FraudAlertDetailPage />} />
           <Route path="legal-claims" element={<Decree81AndClaimsPage />} />
+          <Route path="routing-forms" element={<RoutingFormsPage />} />
           <Route path="simulator" element={<CartSimulator />} />
           <Route path="reports" element={<PromoBi />} />
           <Route path="masters/orgs" element={<Orgs onSwitched={reloadOrgs} />} />

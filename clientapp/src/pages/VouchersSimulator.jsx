@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { api, fmtMoney, fmtDate, fmtDateTime } from '../api'
 import { Icon, Badge, Flash, Field, Pager, Modal, Drawer, QrImg } from '../components/Ui'
-import { useVinaPageExport } from '../vinacore-ui'
+import { VinaSavedViewsBar, useVinaPageExport } from '../vinacore-ui'
 
 export function Vouchers() {
   const [tab, setTab] = useState('vouchers') // vouchers | batches
@@ -128,6 +128,30 @@ export function Vouchers() {
               <button type="button" className="btn sm" onClick={() => setShowBatch(true)}><Icon name="plus" size={14} /> Sinh lô Voucher</button>
             </div>
           </div>
+
+          <VinaSavedViewsBar
+            appCode="minipromo"
+            screenKey="vouchers"
+            apiBaseUrl="/api/v1/saved-views"
+            currentFilters={{ q, campId, status }}
+            defaultViews={[
+              { id: 'unused-vouchers', name: 'Chưa dùng', isPinned: true, filters: { status: '0' } },
+              { id: 'redeemed-vouchers', name: 'Đã sử dụng', isPinned: true, filters: { status: '1' } },
+              { id: 'expired-vouchers', name: 'Hết hạn (Cần Re-engage)', isPinned: false, filters: { status: '2' } }
+            ]}
+            onApplyView={(f) => {
+              setQ(f.q || '')
+              setCampId(f.campId !== undefined ? String(f.campId) : '')
+              setStatus(f.status !== undefined ? String(f.status) : '')
+              setPage(1)
+            }}
+            onResetFilters={() => {
+              setQ('')
+              setCampId('')
+              setStatus('')
+              setPage(1)
+            }}
+          />
 
           <div className="filter-bar">
             <div className="f-item" style={{ maxWidth: 260 }}>

@@ -35,6 +35,7 @@ builder.Services.AddDbContext<AppDbContext>((sp, o) =>
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IPromoService, PromoService>();
 builder.Services.AddScoped<IPromoExportService, PromoExportService>();
+builder.Services.AddScoped<IRoutingRecoveryService, RoutingRecoveryService>();
 builder.Services.AddSingleton<StartupSeedState>();
 builder.Services.AddSingleton<AntiFraudNd81Store>();
 builder.Services.AddHttpClient();

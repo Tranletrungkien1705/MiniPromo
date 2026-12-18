@@ -27,6 +27,11 @@ public class AppDbContext : DbContext
     public DbSet<BudgetLedger> BudgetLedgers => Set<BudgetLedger>();
     public DbSet<TradeDeptFiling> TradeDeptFilings => Set<TradeDeptFiling>();
     public DbSet<ClaimFulfillment> ClaimFulfillments => Set<ClaimFulfillment>();
+    public DbSet<RoutingForm> RoutingForms => Set<RoutingForm>();
+    public DbSet<AssignmentPolicy> AssignmentPolicies => Set<AssignmentPolicy>();
+    public DbSet<AgentAssignmentPoolMember> AgentAssignmentPoolMembers => Set<AgentAssignmentPoolMember>();
+    public DbSet<PromoBookingAssignment> PromoBookingAssignments => Set<PromoBookingAssignment>();
+    public DbSet<NoShowRecoveryLog> NoShowRecoveryLogs => Set<NoShowRecoveryLog>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -158,6 +163,32 @@ public class AppDbContext : DbContext
             e.Property(x => x.PrizeValue).HasPrecision(18, 2);
             e.Property(x => x.PitTaxAmount).HasPrecision(18, 2);
             e.Property(x => x.NetPrizeValue).HasPrecision(18, 2);
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<RoutingForm>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.FormCode }).IsUnique();
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<AssignmentPolicy>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.PolicyCode }).IsUnique();
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<AgentAssignmentPoolMember>(e =>
+        {
+            e.HasIndex(x => new { x.PolicyId, x.AgentCode }).IsUnique();
+            e.HasOne(x => x.Policy).WithMany(p => p.Members).HasForeignKey(x => x.PolicyId);
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<PromoBookingAssignment>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.BookingCode }).IsUnique();
+            e.Property(x => x.EstimatedOrderValue).HasPrecision(18, 2);
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<NoShowRecoveryLog>(e =>
+        {
             e.HasQueryFilter(x => x.OrgId == _orgId);
         });
     }

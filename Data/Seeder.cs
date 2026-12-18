@@ -471,7 +471,16 @@ public static class Seeder
             "CREATE TABLE IF NOT EXISTS \"SerialCodes\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_SerialCodes\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"BatchId\" INTEGER NOT NULL, \"CampaignId\" INTEGER NOT NULL, \"SerialNumber\" TEXT NOT NULL, \"Status\" TEXT NOT NULL, \"IssuedToPhone\" TEXT NULL, \"IssuedAt\" TEXT NULL, \"ScannedAt\" TEXT NULL)",
             "CREATE TABLE IF NOT EXISTS \"BudgetLedgers\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_BudgetLedgers\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"CampaignId\" INTEGER NOT NULL, \"CampaignCode\" TEXT NOT NULL, \"EntryType\" TEXT NOT NULL, \"RefCode\" TEXT NOT NULL, \"Amount\" TEXT NOT NULL, \"BalanceAfter\" TEXT NOT NULL, \"Note\" TEXT NOT NULL, \"CreatedBy\" TEXT NOT NULL, \"CreatedAt\" TEXT NOT NULL)",
             "CREATE TABLE IF NOT EXISTS \"TradeDeptFilings\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_TradeDeptFilings\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"CampaignId\" INTEGER NOT NULL, \"CampaignCode\" TEXT NOT NULL, \"FilingNo\" TEXT NOT NULL, \"AuthorityName\" TEXT NOT NULL, \"PromoForm\" TEXT NOT NULL, \"RegisteredAt\" TEXT NOT NULL, \"TotalPrizeValue\" TEXT NOT NULL, \"MaxDiscountPctApplied\" TEXT NOT NULL, \"IsConcentratedProgram\" INTEGER NOT NULL, \"UnclaimedPrizeValue\" TEXT NOT NULL, \"StateDutyPayable50Pct\" TEXT NOT NULL, \"FilingStatus\" TEXT NOT NULL, \"ResultReportDueAt\" TEXT NOT NULL, \"Notes\" TEXT NULL)",
-            "CREATE TABLE IF NOT EXISTS \"ClaimFulfillments\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_ClaimFulfillments\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"EntryId\" INTEGER NOT NULL, \"CampaignId\" INTEGER NOT NULL, \"CampaignCode\" TEXT NOT NULL, \"CustomerName\" TEXT NOT NULL, \"Phone\" TEXT NOT NULL, \"IdCardNo\" TEXT NOT NULL, \"TaxCode\" TEXT NOT NULL, \"PrizeName\" TEXT NOT NULL, \"PrizeValue\" TEXT NOT NULL, \"PitTaxAmount\" TEXT NOT NULL, \"NetPrizeValue\" TEXT NOT NULL, \"DeliveryStatus\" TEXT NOT NULL, \"TrackingCode\" TEXT NULL, \"DeliveredAt\" TEXT NULL, \"CreatedAt\" TEXT NOT NULL)"
+            "CREATE TABLE IF NOT EXISTS \"ClaimFulfillments\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_ClaimFulfillments\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"EntryId\" INTEGER NOT NULL, \"CampaignId\" INTEGER NOT NULL, \"CampaignCode\" TEXT NOT NULL, \"CustomerName\" TEXT NOT NULL, \"Phone\" TEXT NOT NULL, \"IdCardNo\" TEXT NOT NULL, \"TaxCode\" TEXT NOT NULL, \"PrizeName\" TEXT NOT NULL, \"PrizeValue\" TEXT NOT NULL, \"PitTaxAmount\" TEXT NOT NULL, \"NetPrizeValue\" TEXT NOT NULL, \"DeliveryStatus\" TEXT NOT NULL, \"TrackingCode\" TEXT NULL, \"DeliveredAt\" TEXT NULL, \"CreatedAt\" TEXT NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS \"RoutingForms\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_RoutingForms\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"FormCode\" TEXT NOT NULL, \"FormName\" TEXT NOT NULL, \"CampaignId\" INTEGER NOT NULL, \"CampaignCode\" TEXT NOT NULL, \"Description\" TEXT NULL, \"Channel\" TEXT NOT NULL, \"FieldsJson\" TEXT NOT NULL, \"RulesJson\" TEXT NOT NULL, \"DefaultPolicyId\" INTEGER NULL, \"SubmissionCount\" INTEGER NOT NULL DEFAULT 0, \"QualifiedCount\" INTEGER NOT NULL DEFAULT 0, \"IsActive\" INTEGER NOT NULL DEFAULT 1, \"CreatedAt\" TEXT NOT NULL, \"UpdatedAt\" TEXT NOT NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_RoutingForms_OrgId_FormCode\" ON \"RoutingForms\" (\"OrgId\", \"FormCode\")",
+            "CREATE TABLE IF NOT EXISTS \"AssignmentPolicies\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_AssignmentPolicies\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"PolicyCode\" TEXT NOT NULL, \"PolicyName\" TEXT NOT NULL, \"CampaignId\" INTEGER NULL, \"Channel\" TEXT NOT NULL, \"Strategy\" TEXT NOT NULL, \"RoundRobinCursor\" INTEGER NOT NULL DEFAULT 0, \"IsActive\" INTEGER NOT NULL DEFAULT 1, \"CreatedAt\" TEXT NOT NULL, \"UpdatedAt\" TEXT NOT NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_AssignmentPolicies_OrgId_PolicyCode\" ON \"AssignmentPolicies\" (\"OrgId\", \"PolicyCode\")",
+            "CREATE TABLE IF NOT EXISTS \"AgentAssignmentPoolMembers\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_AgentAssignmentPoolMembers\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"PolicyId\" INTEGER NOT NULL, \"AgentCode\" TEXT NOT NULL, \"AgentName\" TEXT NOT NULL, \"AgentEmail\" TEXT NULL, \"TeamName\" TEXT NOT NULL, \"Weight\" INTEGER NOT NULL DEFAULT 1, \"CurrentWeight\" INTEGER NOT NULL DEFAULT 0, \"MaxDailyCapacity\" INTEGER NOT NULL DEFAULT 50, \"AssignedToday\" INTEGER NOT NULL DEFAULT 0, \"TotalAssigned\" INTEGER NOT NULL DEFAULT 0, \"IsAvailable\" INTEGER NOT NULL DEFAULT 1, \"LastAssignedAt\" TEXT NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_AgentAssignmentPoolMembers_PolicyId_AgentCode\" ON \"AgentAssignmentPoolMembers\" (\"PolicyId\", \"AgentCode\")",
+            "CREATE TABLE IF NOT EXISTS \"PromoBookingAssignments\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_PromoBookingAssignments\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"BookingCode\" TEXT NOT NULL, \"CampaignId\" INTEGER NOT NULL, \"CampaignCode\" TEXT NOT NULL, \"RoutingFormId\" INTEGER NULL, \"PolicyId\" INTEGER NULL, \"AssignedMemberId\" INTEGER NULL, \"AssignedAgentCode\" TEXT NULL, \"AssignedAgentName\" TEXT NULL, \"CustomerName\" TEXT NOT NULL, \"CustomerPhone\" TEXT NOT NULL, \"CustomerTier\" TEXT NOT NULL, \"EstimatedOrderValue\" TEXT NOT NULL DEFAULT '0', \"VoucherCode\" TEXT NULL, \"ScheduledAt\" TEXT NOT NULL, \"Status\" TEXT NOT NULL, \"QualificationScore\" INTEGER NOT NULL DEFAULT 0, \"AnswersJson\" TEXT NOT NULL DEFAULT '{}', \"NoShowReason\" TEXT NULL, \"NoShowMarkedAt\" TEXT NULL, \"CreatedAt\" TEXT NOT NULL, \"UpdatedAt\" TEXT NOT NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_PromoBookingAssignments_OrgId_BookingCode\" ON \"PromoBookingAssignments\" (\"OrgId\", \"BookingCode\")",
+            "CREATE TABLE IF NOT EXISTS \"NoShowRecoveryLogs\" (\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_NoShowRecoveryLogs\" PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL, \"CampaignId\" INTEGER NOT NULL, \"CampaignCode\" TEXT NOT NULL, \"BookingId\" INTEGER NULL, \"VoucherId\" INTEGER NULL, \"VoucherCode\" TEXT NULL, \"CustomerName\" TEXT NOT NULL, \"CustomerPhone\" TEXT NOT NULL, \"AssignedAgentCode\" TEXT NULL, \"TriggerReason\" TEXT NOT NULL, \"SequenceStep\" INTEGER NOT NULL DEFAULT 1, \"Channel\" TEXT NOT NULL, \"RecoveryVoucherCode\" TEXT NULL, \"Status\" TEXT NOT NULL, \"MessagePreview\" TEXT NOT NULL, \"ScheduledSendAt\" TEXT NOT NULL, \"SentAt\" TEXT NULL, \"CreatedAt\" TEXT NOT NULL)"
         };
         await ExecuteDdlListIgnoreErrorsAsync(db, sql, "MigrateSqliteAutoAsync");
     }
@@ -551,7 +560,16 @@ public static class Seeder
             $"CREATE TABLE IF NOT EXISTS minipromo.\"SerialCodes\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"BatchId\" integer NOT NULL DEFAULT 0, \"CampaignId\" integer NOT NULL DEFAULT 0, \"SerialNumber\" text NOT NULL DEFAULT '', \"Status\" text NOT NULL DEFAULT 'Generated', \"IssuedToPhone\" text NULL, \"IssuedAt\" timestamp NULL, \"ScannedAt\" timestamp NULL)",
             $"CREATE TABLE IF NOT EXISTS minipromo.\"BudgetLedgers\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"CampaignId\" integer NOT NULL DEFAULT 0, \"CampaignCode\" text NOT NULL DEFAULT '', \"EntryType\" text NOT NULL DEFAULT 'Commit', \"RefCode\" text NOT NULL DEFAULT '', \"Amount\" numeric(18,2) NOT NULL DEFAULT 0, \"BalanceAfter\" numeric(18,2) NOT NULL DEFAULT 0, \"Note\" text NOT NULL DEFAULT '', \"CreatedBy\" text NOT NULL DEFAULT 'system', \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
             $"CREATE TABLE IF NOT EXISTS minipromo.\"TradeDeptFilings\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"CampaignId\" integer NOT NULL DEFAULT 0, \"CampaignCode\" text NOT NULL DEFAULT '', \"FilingNo\" text NOT NULL DEFAULT '', \"AuthorityName\" text NOT NULL DEFAULT '', \"PromoForm\" text NOT NULL DEFAULT '', \"RegisteredAt\" timestamp NOT NULL DEFAULT now(), \"TotalPrizeValue\" numeric(18,2) NOT NULL DEFAULT 0, \"MaxDiscountPctApplied\" numeric(5,2) NOT NULL DEFAULT 30, \"IsConcentratedProgram\" boolean NOT NULL DEFAULT false, \"UnclaimedPrizeValue\" numeric(18,2) NOT NULL DEFAULT 0, \"StateDutyPayable50Pct\" numeric(18,2) NOT NULL DEFAULT 0, \"FilingStatus\" text NOT NULL DEFAULT 'ApprovedGov', \"ResultReportDueAt\" timestamp NOT NULL DEFAULT now(), \"Notes\" text NULL)",
-            $"CREATE TABLE IF NOT EXISTS minipromo.\"ClaimFulfillments\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"EntryId\" integer NOT NULL DEFAULT 0, \"CampaignId\" integer NOT NULL DEFAULT 0, \"CampaignCode\" text NOT NULL DEFAULT '', \"CustomerName\" text NOT NULL DEFAULT '', \"Phone\" text NOT NULL DEFAULT '', \"IdCardNo\" text NOT NULL DEFAULT '', \"TaxCode\" text NOT NULL DEFAULT '', \"PrizeName\" text NOT NULL DEFAULT '', \"PrizeValue\" numeric(18,2) NOT NULL DEFAULT 0, \"PitTaxAmount\" numeric(18,2) NOT NULL DEFAULT 0, \"NetPrizeValue\" numeric(18,2) NOT NULL DEFAULT 0, \"DeliveryStatus\" text NOT NULL DEFAULT 'PendingDocs', \"TrackingCode\" text NULL, \"DeliveredAt\" timestamp NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now())"
+            $"CREATE TABLE IF NOT EXISTS minipromo.\"ClaimFulfillments\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"EntryId\" integer NOT NULL DEFAULT 0, \"CampaignId\" integer NOT NULL DEFAULT 0, \"CampaignCode\" text NOT NULL DEFAULT '', \"CustomerName\" text NOT NULL DEFAULT '', \"Phone\" text NOT NULL DEFAULT '', \"IdCardNo\" text NOT NULL DEFAULT '', \"TaxCode\" text NOT NULL DEFAULT '', \"PrizeName\" text NOT NULL DEFAULT '', \"PrizeValue\" numeric(18,2) NOT NULL DEFAULT 0, \"PitTaxAmount\" numeric(18,2) NOT NULL DEFAULT 0, \"NetPrizeValue\" numeric(18,2) NOT NULL DEFAULT 0, \"DeliveryStatus\" text NOT NULL DEFAULT 'PendingDocs', \"TrackingCode\" text NULL, \"DeliveredAt\" timestamp NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
+            $"CREATE TABLE IF NOT EXISTS minipromo.\"RoutingForms\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"FormCode\" text NOT NULL DEFAULT '', \"FormName\" text NOT NULL DEFAULT '', \"CampaignId\" integer NOT NULL DEFAULT 0, \"CampaignCode\" text NOT NULL DEFAULT '', \"Description\" text NULL, \"Channel\" text NOT NULL DEFAULT 'Omnichannel', \"FieldsJson\" text NOT NULL DEFAULT '[]', \"RulesJson\" text NOT NULL DEFAULT '[]', \"DefaultPolicyId\" integer NULL, \"SubmissionCount\" integer NOT NULL DEFAULT 0, \"QualifiedCount\" integer NOT NULL DEFAULT 0, \"IsActive\" boolean NOT NULL DEFAULT true, \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"UpdatedAt\" timestamp NOT NULL DEFAULT now())",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_RoutingForms_OrgId_FormCode\" ON minipromo.\"RoutingForms\" (\"OrgId\", \"FormCode\")",
+            $"CREATE TABLE IF NOT EXISTS minipromo.\"AssignmentPolicies\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"PolicyCode\" text NOT NULL DEFAULT '', \"PolicyName\" text NOT NULL DEFAULT '', \"CampaignId\" integer NULL, \"Channel\" text NOT NULL DEFAULT 'Omnichannel', \"Strategy\" text NOT NULL DEFAULT 'WeightedRoundRobin', \"RoundRobinCursor\" integer NOT NULL DEFAULT 0, \"IsActive\" boolean NOT NULL DEFAULT true, \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"UpdatedAt\" timestamp NOT NULL DEFAULT now())",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_AssignmentPolicies_OrgId_PolicyCode\" ON minipromo.\"AssignmentPolicies\" (\"OrgId\", \"PolicyCode\")",
+            $"CREATE TABLE IF NOT EXISTS minipromo.\"AgentAssignmentPoolMembers\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"PolicyId\" integer NOT NULL DEFAULT 0, \"AgentCode\" text NOT NULL DEFAULT '', \"AgentName\" text NOT NULL DEFAULT '', \"AgentEmail\" text NULL, \"TeamName\" text NOT NULL DEFAULT 'Sales Promo', \"Weight\" integer NOT NULL DEFAULT 1, \"CurrentWeight\" integer NOT NULL DEFAULT 0, \"MaxDailyCapacity\" integer NOT NULL DEFAULT 50, \"AssignedToday\" integer NOT NULL DEFAULT 0, \"TotalAssigned\" integer NOT NULL DEFAULT 0, \"IsAvailable\" boolean NOT NULL DEFAULT true, \"LastAssignedAt\" timestamp NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_AgentAssignmentPoolMembers_PolicyId_AgentCode\" ON minipromo.\"AgentAssignmentPoolMembers\" (\"PolicyId\", \"AgentCode\")",
+            $"CREATE TABLE IF NOT EXISTS minipromo.\"PromoBookingAssignments\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"BookingCode\" text NOT NULL DEFAULT '', \"CampaignId\" integer NOT NULL DEFAULT 0, \"CampaignCode\" text NOT NULL DEFAULT '', \"RoutingFormId\" integer NULL, \"PolicyId\" integer NULL, \"AssignedMemberId\" integer NULL, \"AssignedAgentCode\" text NULL, \"AssignedAgentName\" text NULL, \"CustomerName\" text NOT NULL DEFAULT '', \"CustomerPhone\" text NOT NULL DEFAULT '', \"CustomerTier\" text NOT NULL DEFAULT 'Standard', \"EstimatedOrderValue\" numeric(18,2) NOT NULL DEFAULT 0, \"VoucherCode\" text NULL, \"ScheduledAt\" timestamp NOT NULL DEFAULT now(), \"Status\" text NOT NULL DEFAULT 'Assigned', \"QualificationScore\" integer NOT NULL DEFAULT 0, \"AnswersJson\" text NOT NULL DEFAULT '{{}}', \"NoShowReason\" text NULL, \"NoShowMarkedAt\" timestamp NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"UpdatedAt\" timestamp NOT NULL DEFAULT now())",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_PromoBookingAssignments_OrgId_BookingCode\" ON minipromo.\"PromoBookingAssignments\" (\"OrgId\", \"BookingCode\")",
+            $"CREATE TABLE IF NOT EXISTS minipromo.\"NoShowRecoveryLogs\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"CampaignId\" integer NOT NULL DEFAULT 0, \"CampaignCode\" text NOT NULL DEFAULT '', \"BookingId\" integer NULL, \"VoucherId\" integer NULL, \"VoucherCode\" text NULL, \"CustomerName\" text NOT NULL DEFAULT '', \"CustomerPhone\" text NOT NULL DEFAULT '', \"AssignedAgentCode\" text NULL, \"TriggerReason\" text NOT NULL DEFAULT 'UnredeemedNoShow', \"SequenceStep\" integer NOT NULL DEFAULT 1, \"Channel\" text NOT NULL DEFAULT 'Zalo OA', \"RecoveryVoucherCode\" text NULL, \"Status\" text NOT NULL DEFAULT 'Queued', \"MessagePreview\" text NOT NULL DEFAULT '', \"ScheduledSendAt\" timestamp NOT NULL DEFAULT now(), \"SentAt\" timestamp NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now())"
         };
         foreach (var t in tables) sql.Add($"ALTER TABLE minipromo.\"{t}\" ADD COLUMN IF NOT EXISTS \"OrgId\" uuid NOT NULL DEFAULT '{def}'");
         await ExecuteDdlListIgnoreErrorsAsync(db, sql, "MigratePostgresAsync");
@@ -703,6 +721,230 @@ public static class Seeder
                 new ClaimFulfillment { OrgId = orgId, EntryId = 2, CampaignId = tetId, CampaignCode = "TET2026", CustomerName = "Nguyễn Minh Quân", Phone = "0909111222", IdCardNo = "001092005566", TaxCode = "8001122334", PrizeName = "Điện thoại", PrizeValue = 8_000_000m, PitTaxAmount = 0m, NetPrizeValue = 8_000_000m, DeliveryStatus = "Delivered", TrackingCode = "VTP-2026-119", DeliveredAt = now.AddDays(-1) }
             );
             await db.SaveChangesAsync();
+        }
+
+        await SeedRoutingAndRecoveryAsync(db, camps);
+    }
+
+    private static async Task SeedRoutingAndRecoveryAsync(AppDbContext db, Dictionary<string, Campaign> camps)
+    {
+        var orgId = TenantContext.DefaultOrgId;
+        var now = DateTime.UtcNow;
+        var tetCamp = camps.GetValueOrDefault("TET2026");
+        var b2bCamp = camps.GetValueOrDefault("B2B-CUOINAM") ?? tetCamp;
+        var tetId = tetCamp?.Id ?? 1;
+        var b2bId = b2bCamp?.Id ?? tetId;
+
+        AssignmentPolicy? vipPolicy = await db.AssignmentPolicies.IgnoreQueryFilters()
+            .Include(p => p.Members)
+            .FirstOrDefaultAsync(p => p.OrgId == orgId && p.PolicyCode == "RR-VIP-SALES");
+        AssignmentPolicy? b2bPolicy = await db.AssignmentPolicies.IgnoreQueryFilters()
+            .Include(p => p.Members)
+            .FirstOrDefaultAsync(p => p.OrgId == orgId && p.PolicyCode == "RR-B2B-DEALERS");
+
+        if (vipPolicy == null)
+        {
+            vipPolicy = new AssignmentPolicy
+            {
+                OrgId = orgId,
+                PolicyCode = "RR-VIP-SALES",
+                PolicyName = "Phân bổ Sales VIP & Showroom (Weighted Round-Robin)",
+                CampaignId = tetId,
+                Channel = "Omnichannel",
+                Strategy = "WeightedRoundRobin",
+                RoundRobinCursor = 0,
+                IsActive = true,
+                Members = new List<AgentAssignmentPoolMember>
+                {
+                    new() { OrgId = orgId, AgentCode = "SALE-AN", AgentName = "Nguyễn Hoài An", AgentEmail = "an.nh@vinapromo.vn", TeamName = "VIP Omnichannel", Weight = 3, MaxDailyCapacity = 40, AssignedToday = 4, TotalAssigned = 28, IsAvailable = true, LastAssignedAt = now.AddMinutes(-25) },
+                    new() { OrgId = orgId, AgentCode = "SALE-BINH", AgentName = "Trần Thanh Bình", AgentEmail = "binh.tt@vinapromo.vn", TeamName = "VIP Omnichannel", Weight = 2, MaxDailyCapacity = 35, AssignedToday = 3, TotalAssigned = 19, IsAvailable = true, LastAssignedAt = now.AddMinutes(-40) },
+                    new() { OrgId = orgId, AgentCode = "SALE-CHI", AgentName = "Lê Minh Chi", AgentEmail = "chi.lm@vinapromo.vn", TeamName = "Showroom Desk", Weight = 1, MaxDailyCapacity = 30, AssignedToday = 1, TotalAssigned = 11, IsAvailable = true, LastAssignedAt = now.AddHours(-2) }
+                }
+            };
+            db.AssignmentPolicies.Add(vipPolicy);
+            await db.SaveChangesAsync();
+        }
+
+        if (b2bPolicy == null)
+        {
+            b2bPolicy = new AssignmentPolicy
+            {
+                OrgId = orgId,
+                PolicyCode = "RR-B2B-DEALERS",
+                PolicyName = "Phân bổ Đại lý & Đơn lô B2B",
+                CampaignId = b2bId,
+                Channel = "B2B",
+                Strategy = "WeightedRoundRobin",
+                RoundRobinCursor = 0,
+                IsActive = true,
+                Members = new List<AgentAssignmentPoolMember>
+                {
+                    new() { OrgId = orgId, AgentCode = "B2B-MINH", AgentName = "Phạm Đức Minh", AgentEmail = "minh.pd@vinapromo.vn", TeamName = "B2B Key Account", Weight = 2, MaxDailyCapacity = 25, AssignedToday = 2, TotalAssigned = 14, IsAvailable = true, LastAssignedAt = now.AddHours(-1) },
+                    new() { OrgId = orgId, AgentCode = "B2B-LAN", AgentName = "Hoàng Thị Lan", AgentEmail = "lan.ht@vinapromo.vn", TeamName = "B2B Key Account", Weight = 2, MaxDailyCapacity = 25, AssignedToday = 2, TotalAssigned = 15, IsAvailable = true, LastAssignedAt = now.AddHours(-3) }
+                }
+            };
+            db.AssignmentPolicies.Add(b2bPolicy);
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.RoutingForms.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            var vipFields = "[{\"key\":\"estimatedOrderValue\",\"label\":\"Giá trị đơn dự kiến (đ)\",\"type\":\"number\",\"required\":true},{\"key\":\"customerTier\",\"label\":\"Phân khúc khách hàng\",\"type\":\"select\",\"options\":[\"VIP\",\"Standard\",\"B2B\"]},{\"key\":\"channel\",\"label\":\"Kênh nhận tư vấn\",\"type\":\"select\",\"options\":[\"Omnichannel\",\"Showroom\",\"Zalo OA\",\"B2B\"]}]";
+            var vipRules = $"[{{\"name\":\"Đơn VIP >= 2.000.000đ\",\"minOrderValue\":2000000,\"customerTier\":\"VIP\",\"policyId\":{vipPolicy.Id},\"qualifiedTier\":\"VIP\",\"autoIssueVoucherValue\":200000}},{{\"name\":\"Khách tiêu chuẩn >= 500.000đ\",\"minOrderValue\":500000,\"policyId\":{vipPolicy.Id},\"qualifiedTier\":\"Standard\",\"autoIssueVoucherValue\":100000}}]";
+
+            var b2bFields = "[{\"key\":\"estimatedOrderValue\",\"label\":\"Giá trị lô hàng (đ)\",\"type\":\"number\",\"required\":true},{\"key\":\"quantity\",\"label\":\"Số lượng sản phẩm\",\"type\":\"number\",\"required\":true},{\"key\":\"customerTier\",\"label\":\"Loại đối tác\",\"type\":\"select\",\"options\":[\"B2B\",\"Dealer\",\"VIP\"]}]";
+            var b2bRules = $"[{{\"name\":\"Đại lý B2B >= 10.000.000đ\",\"minOrderValue\":10000000,\"minQty\":10,\"policyId\":{b2bPolicy.Id},\"qualifiedTier\":\"B2B\",\"autoIssueVoucherValue\":500000}}]";
+
+            db.RoutingForms.AddRange(
+                new RoutingForm
+                {
+                    OrgId = orgId,
+                    FormCode = "RF-VIP-OMNI",
+                    FormName = "Form Sàng lọc Nhận Voucher & Tư vấn VIP Tết 2026",
+                    CampaignId = tetId,
+                    CampaignCode = tetCamp?.Code ?? "TET2026",
+                    Description = "Chấm điểm điều kiện nhận Voucher 200K và phân bổ Round-Robin cho Sales VIP.",
+                    Channel = "Omnichannel",
+                    FieldsJson = vipFields,
+                    RulesJson = vipRules,
+                    DefaultPolicyId = vipPolicy.Id,
+                    SubmissionCount = 14,
+                    QualifiedCount = 12,
+                    IsActive = true
+                },
+                new RoutingForm
+                {
+                    OrgId = orgId,
+                    FormCode = "RF-B2B-QUAL",
+                    FormName = "Form Sàng lọc Đại lý B2B Chiết khấu Cuối năm",
+                    CampaignId = b2bId,
+                    CampaignCode = b2bCamp?.Code ?? "B2B-CUOINAM",
+                    Description = "Thẩm định MOQ và ngân sách B2B trước khi gán Key Account Manager.",
+                    Channel = "B2B",
+                    FieldsJson = b2bFields,
+                    RulesJson = b2bRules,
+                    DefaultPolicyId = b2bPolicy.Id,
+                    SubmissionCount = 7,
+                    QualifiedCount = 6,
+                    IsActive = true
+                }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        // Seed expired / unredeemed vouchers for No-Show recovery on TET2026 (idempotent by code)
+        if (!await db.Vouchers.IgnoreQueryFilters().AnyAsync(v => v.CampaignId == tetId && v.Code == "TET-EXP-8801"))
+        {
+            db.Vouchers.AddRange(
+                new Voucher
+                {
+                    OrgId = orgId,
+                    CampaignId = tetId,
+                    Code = "TET-EXP-8801",
+                    DiscountType = VoucherDiscountType.FixedAmount,
+                    DiscountValue = 200_000m,
+                    MinOrderAmount = 800_000m,
+                    IsStackable = true,
+                    Status = VoucherStatus.Expired,
+                    RedeemedBy = "Võ Minh Tuấn",
+                    RedeemedPhone = "0905112299",
+                    ExpiresAt = now.AddDays(-3),
+                    CreatedAt = now.AddDays(-20)
+                },
+                new Voucher
+                {
+                    OrgId = orgId,
+                    CampaignId = tetId,
+                    Code = "TET-EXP-8802",
+                    DiscountType = VoucherDiscountType.FixedAmount,
+                    DiscountValue = 150_000m,
+                    MinOrderAmount = 500_000m,
+                    IsStackable = false,
+                    Status = VoucherStatus.Expired,
+                    RedeemedBy = "Lê Thị Kim Anh",
+                    RedeemedPhone = "0917334455",
+                    ExpiresAt = now.AddDays(-2),
+                    CreatedAt = now.AddDays(-18)
+                }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.PromoBookingAssignments.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            var rf = await db.RoutingForms.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.OrgId == orgId && x.FormCode == "RF-VIP-OMNI");
+            var firstMember = vipPolicy.Members.FirstOrDefault();
+            var secondMember = vipPolicy.Members.Skip(1).FirstOrDefault() ?? firstMember;
+
+            var b1 = new PromoBookingAssignment
+            {
+                OrgId = orgId,
+                BookingCode = "BK-2026-001",
+                CampaignId = tetId,
+                CampaignCode = tetCamp?.Code ?? "TET2026",
+                RoutingFormId = rf?.Id,
+                PolicyId = vipPolicy.Id,
+                AssignedMemberId = firstMember?.Id,
+                AssignedAgentCode = firstMember?.AgentCode,
+                AssignedAgentName = firstMember?.AgentName,
+                CustomerName = "Trần Quốc Bảo",
+                CustomerPhone = "0908123456",
+                CustomerTier = "VIP",
+                EstimatedOrderValue = 4_500_000m,
+                VoucherCode = "TET-VCH-0001",
+                ScheduledAt = now.AddHours(6),
+                Status = "Assigned",
+                QualificationScore = 92,
+                AnswersJson = "{\"estimatedOrderValue\":4500000,\"customerTier\":\"VIP\",\"channel\":\"Showroom\"}"
+            };
+            var b2 = new PromoBookingAssignment
+            {
+                OrgId = orgId,
+                BookingCode = "BK-2026-002",
+                CampaignId = tetId,
+                CampaignCode = tetCamp?.Code ?? "TET2026",
+                RoutingFormId = rf?.Id,
+                PolicyId = vipPolicy.Id,
+                AssignedMemberId = secondMember?.Id,
+                AssignedAgentCode = secondMember?.AgentCode,
+                AssignedAgentName = secondMember?.AgentName,
+                CustomerName = "Nguyễn Ngọc Hân",
+                CustomerPhone = "0938776655",
+                CustomerTier = "VIP",
+                EstimatedOrderValue = 2_800_000m,
+                VoucherCode = "TET-EXP-8801",
+                ScheduledAt = now.AddDays(-1),
+                Status = "NoShow",
+                QualificationScore = 85,
+                NoShowReason = "Quá hẹn tư vấn Showroom quá 24h chưa đổi voucher",
+                NoShowMarkedAt = now.AddHours(-8),
+                AnswersJson = "{\"estimatedOrderValue\":2800000,\"customerTier\":\"VIP\",\"channel\":\"Omnichannel\"}"
+            };
+            db.PromoBookingAssignments.AddRange(b1, b2);
+            await db.SaveChangesAsync();
+
+            if (!await db.NoShowRecoveryLogs.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+            {
+                db.NoShowRecoveryLogs.Add(new NoShowRecoveryLog
+                {
+                    OrgId = orgId,
+                    CampaignId = tetId,
+                    CampaignCode = tetCamp?.Code ?? "TET2026",
+                    BookingId = b2.Id,
+                    VoucherCode = b2.VoucherCode,
+                    CustomerName = b2.CustomerName,
+                    CustomerPhone = b2.CustomerPhone,
+                    AssignedAgentCode = b2.AssignedAgentCode,
+                    TriggerReason = "BookingNoShow",
+                    SequenceStep = 1,
+                    Channel = "Zalo OA",
+                    RecoveryVoucherCode = "REC-TET-8801",
+                    Status = "Queued",
+                    MessagePreview = "Chào Nguyễn Ngọc Hân, ưu đãi Voucher 200K chiến dịch TET2026 đang được gia hạn thêm 48h qua mã REC-TET-8801.",
+                    ScheduledSendAt = now.AddMinutes(15)
+                });
+                await db.SaveChangesAsync();
+            }
         }
     }
 }

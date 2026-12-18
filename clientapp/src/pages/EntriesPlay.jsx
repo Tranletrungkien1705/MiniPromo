@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { api, fmtMoney, fmtDateTime } from '../api'
 import { Icon, Badge, Flash, Field, Pager, Drawer, QrImg } from '../components/Ui'
-import { useVinaPageExport } from '../vinacore-ui'
+import { VinaSavedViewsBar, useVinaPageExport } from '../vinacore-ui'
 
 export function Entries() {
   const [data, setData] = useState({ items: [], totalCount: 0, page: 1, pageSize: 15, totalPages: 1 })
@@ -57,6 +57,27 @@ export function Entries() {
         <div className="card-header">
           <h1 className="card-title">Lịch sử lượt chơi & Trao thưởng</h1>
         </div>
+
+        <VinaSavedViewsBar
+          appCode="minipromo"
+          screenKey="entries"
+          apiBaseUrl="/api/v1/saved-views"
+          currentFilters={{ q, win }}
+          defaultViews={[
+            { id: 'winners-only', name: 'Trúng thưởng', isPinned: true, filters: { win: '1' } },
+            { id: 'losers-only', name: 'Chưa trúng', isPinned: false, filters: { win: '0' } }
+          ]}
+          onApplyView={(f) => {
+            setQ(f.q || '')
+            setWin(f.win !== undefined ? String(f.win) : '')
+            setPage(1)
+          }}
+          onResetFilters={() => {
+            setQ('')
+            setWin('')
+            setPage(1)
+          }}
+        />
 
         <div className="filter-bar">
           <div className="f-item" style={{ maxWidth: 280 }}>

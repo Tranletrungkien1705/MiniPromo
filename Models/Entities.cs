@@ -374,3 +374,108 @@ public class ClaimFulfillment : IOrgOwned
     public DateTime? DeliveredAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
+
+public class RoutingForm : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string FormCode { get; set; } = "";
+    public string FormName { get; set; } = "";
+    public int CampaignId { get; set; }
+    public string CampaignCode { get; set; } = "";
+    public string? Description { get; set; }
+    public string Channel { get; set; } = "Omnichannel";
+    public string FieldsJson { get; set; } = "[]";
+    public string RulesJson { get; set; } = "[]";
+    public int? DefaultPolicyId { get; set; }
+    public int SubmissionCount { get; set; }
+    public int QualifiedCount { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class AssignmentPolicy : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string PolicyCode { get; set; } = "";
+    public string PolicyName { get; set; } = "";
+    public int? CampaignId { get; set; }
+    public string Channel { get; set; } = "Omnichannel";
+    public string Strategy { get; set; } = "WeightedRoundRobin";
+    public int RoundRobinCursor { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public List<AgentAssignmentPoolMember> Members { get; set; } = new();
+}
+
+public class AgentAssignmentPoolMember : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public int PolicyId { get; set; }
+    public AssignmentPolicy? Policy { get; set; }
+    public string AgentCode { get; set; } = "";
+    public string AgentName { get; set; } = "";
+    public string? AgentEmail { get; set; }
+    public string TeamName { get; set; } = "Sales Promo";
+    public int Weight { get; set; } = 1;
+    public int CurrentWeight { get; set; }
+    public int MaxDailyCapacity { get; set; } = 50;
+    public int AssignedToday { get; set; }
+    public int TotalAssigned { get; set; }
+    public bool IsAvailable { get; set; } = true;
+    public DateTime? LastAssignedAt { get; set; }
+}
+
+public class PromoBookingAssignment : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string BookingCode { get; set; } = "";
+    public int CampaignId { get; set; }
+    public string CampaignCode { get; set; } = "";
+    public int? RoutingFormId { get; set; }
+    public int? PolicyId { get; set; }
+    public int? AssignedMemberId { get; set; }
+    public string? AssignedAgentCode { get; set; }
+    public string? AssignedAgentName { get; set; }
+    public string CustomerName { get; set; } = "";
+    public string CustomerPhone { get; set; } = "";
+    public string CustomerTier { get; set; } = "Standard";
+    public decimal EstimatedOrderValue { get; set; }
+    public string? VoucherCode { get; set; }
+    public DateTime ScheduledAt { get; set; } = DateTime.UtcNow.AddDays(1);
+    public string Status { get; set; } = "Assigned"; // Assigned | Redeemed | NoShow | Reengaged | Recovered | Disqualified
+    public int QualificationScore { get; set; }
+    public string AnswersJson { get; set; } = "{}";
+    public string? NoShowReason { get; set; }
+    public DateTime? NoShowMarkedAt { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class NoShowRecoveryLog : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public int CampaignId { get; set; }
+    public string CampaignCode { get; set; } = "";
+    public int? BookingId { get; set; }
+    public int? VoucherId { get; set; }
+    public string? VoucherCode { get; set; }
+    public string CustomerName { get; set; } = "";
+    public string CustomerPhone { get; set; } = "";
+    public string? AssignedAgentCode { get; set; }
+    public string TriggerReason { get; set; } = "UnredeemedNoShow"; // ExpiredVoucher | UnredeemedNoShow | BookingNoShow
+    public int SequenceStep { get; set; } = 1; // 1 = Nhắc hạn Zalo OA, 2 = Tặng mã gia hạn/bù 10%, 3 = Sales gọi lại
+    public string Channel { get; set; } = "Zalo OA";
+    public string? RecoveryVoucherCode { get; set; }
+    public string Status { get; set; } = "Queued"; // Queued | Sent | Converted | Cancelled
+    public string MessagePreview { get; set; } = "";
+    public DateTime ScheduledSendAt { get; set; } = DateTime.UtcNow;
+    public DateTime? SentAt { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
