@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, fmtMoney, fmtDate, fmtDateTime, CAMP_STATUSES, CHANNELS } from '../api'
 import { Icon, Badge, Flash, Field, Pager, Modal, Drawer, QrImg } from '../components/Ui'
-import { VinaWorkflowMap, useVinaPageExport } from '../vinacore-ui'
+import { VinaWorkflowMap, VinaSavedViewsBar, useVinaPageExport } from '../vinacore-ui'
 import { EntryDetailDrawer } from './EntriesPlay'
 
 export function Dashboard() {
@@ -402,6 +402,30 @@ export function Campaigns() {
             <button type="button" className="btn sm" onClick={() => nav('/campaigns/new')}><Icon name="plus" size={14} /> Tạo chiến dịch</button>
           </div>
         </div>
+
+        <VinaSavedViewsBar
+          appCode="minipromo"
+          screenKey="campaigns"
+          apiBaseUrl="/api/v1/saved-views"
+          currentFilters={{ q, status, channel }}
+          defaultViews={[
+            { id: 'live-campaigns', name: 'Đang chạy Live', isPinned: true, filters: { status: '1' } },
+            { id: 'pending-cfo', name: 'Chờ duyệt Ngân sách', isPinned: true, filters: { status: '0' } },
+            { id: 'tiktok-shop', name: 'Kênh TikTok Shop', isPinned: false, filters: { channel: 'TikTok Shop' } },
+          ]}
+          onApplyView={(f) => {
+            setQ(f.q || '')
+            setStatus(f.status !== undefined ? String(f.status) : '')
+            setChannel(f.channel || '')
+            setPage(1)
+          }}
+          onResetFilters={() => {
+            setQ('')
+            setStatus('')
+            setChannel('')
+            setPage(1)
+          }}
+        />
 
         <div className="filter-bar">
           <div className="f-item" style={{ maxWidth: 280 }}>
