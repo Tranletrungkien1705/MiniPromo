@@ -743,6 +743,7 @@ public class RoutingRecoveryService(
 
         // 3. Collect Expired or overdue Unused vouchers in campaign
         var unredeemedVouchers = await db.Vouchers
+            .AsNoTracking()
             .Where(v => v.CampaignId == campaignId &&
                         (v.Status == VoucherStatus.Expired || (v.Status == VoucherStatus.Unused && v.ExpiresAt < now)))
             .ToListAsync(ct);
