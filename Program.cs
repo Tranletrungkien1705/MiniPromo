@@ -70,7 +70,11 @@ static bool IsAnonymousAllowedPath(PathString p)
     return p.StartsWithSegments("/api/auth")
         || p.StartsWithSegments("/api/v1/auth")
         || p.StartsWithSegments("/api/v1/consent")
-        || p.StartsWithSegments("/api/v1/copilot");
+        || p.StartsWithSegments("/api/v1/copilot")
+        || p.StartsWithSegments("/api/play")
+        || p.StartsWithSegments("/api/v1/play")
+        || p.StartsWithSegments("/api/v1/campaigns/by-code")
+        || p.StartsWithSegments("/api/v1/public");
 }
 static HttpContext? ResolveHttp(object? resource) => resource switch
 {
@@ -278,7 +282,7 @@ app.MapPost("/api/play", async (PlayDto dto, HttpContext ctx, IPromoService svc)
     var ip = ctx.Connection.RemoteIpAddress?.ToString();
     var r = await svc.PlayAsync(dto.CampaignCode ?? "", dto.Code ?? "", dto.Name, dto.Phone, dto.DeviceFingerprint, ip);
     return Results.Ok(new { ok = r.ok, msg = r.msg, win = r.win, prize = r.prizeName, value = r.prizeValue });
-});
+}).AllowAnonymous();
 
 app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
 {

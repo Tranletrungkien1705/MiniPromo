@@ -76,6 +76,7 @@ public class ApiV1Controller(IPromoService svc, ICache cache, ITenantContext ten
         });
     }
 
+    [AllowAnonymous]
     [HttpGet("campaigns/by-code/{code}")]
     public async Task<IActionResult> CampaignByCode(string code)
     {
@@ -236,6 +237,7 @@ public class ApiV1Controller(IPromoService svc, ICache cache, ITenantContext ten
         return ok ? Ok(new { ok, msg }) : BadRequest(new { ok, error = msg });
     }
 
+    [AllowAnonymous]
     [HttpPost("play")]
     public async Task<IActionResult> Play([FromBody] PlayReq r)
     {
@@ -464,6 +466,7 @@ public class ApiV1Controller(IPromoService svc, ICache cache, ITenantContext ten
     [HttpGet("reports/promo-bi")]
     public async Task<IActionResult> PromoBi() => Ok(await svc.PromoBiAsync());
 
+    [AllowAnonymous]
     [HttpGet("public/qr.svg")]
     [Produces("image/svg+xml")]
     public IActionResult QrSvg([FromQuery] string text)

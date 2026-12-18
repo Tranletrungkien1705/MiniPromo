@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { api, fmtMoney, fmtDateTime } from '../api'
 import { Icon, Badge, Flash, Field, Pager, Drawer, QrImg } from '../components/Ui'
 import { VinaSavedViewsBar, useVinaPageExport } from '../vinacore-ui'
@@ -194,6 +194,8 @@ function computeDeviceFingerprint() {
 }
 
 export function Play() {
+  const outletCtx = useOutletContext() || {}
+  const isAuthenticated = Boolean(outletCtx.authenticated)
   const { code: routeCode } = useParams()
   const [searchParams] = useSearchParams()
   const initialCode = routeCode || searchParams.get('code') || 'TET2026'
@@ -212,8 +214,9 @@ export function Play() {
   const up = (k, v) => setF(prev => ({ ...prev, [k]: v }))
 
   useEffect(() => {
+    if (!isAuthenticated) return
     api.campaigns().then(r => setCamps(Array.isArray(r.data) ? r.data : (r.data.items || []))).catch(() => {})
-  }, [])
+  }, [isAuthenticated])
 
   useEffect(() => {
     if (routeCode) up('campaignCode', routeCode)
@@ -273,10 +276,14 @@ export function Play() {
           </div>
           <div className="form-grid">
             <Field label="Chọn hoặc nhập Mã chiến dịch *">
-              <select value={f.campaignCode} onChange={e => up('campaignCode', e.target.value)}>
-                {camps.map(c => <option key={c.id} value={c.code}>{c.code} — {c.name} ({c.statusText})</option>)}
-                {!camps.some(c => c.code === f.campaignCode) && <option value={f.campaignCode}>{f.campaignCode}</option>}
-              </select>
+              {camps.length > 0 ? (
+                <select value={f.campaignCode} onChange={e => up('campaignCode', e.target.value)}>
+                  {camps.map(c => <option key={c.id} value={c.code}>{c.code} — {c.name} ({c.statusText})</option>)}
+                  {!camps.some(c => c.code === f.campaignCode) && <option value={f.campaignCode}>{f.campaignCode}</option>}
+                </select>
+              ) : (
+                <input placeholder="VD: TET2026" value={f.campaignCode} onChange={e => up('campaignCode', e.target.value)} />
+              )}
             </Field>
             <Field label="Mã tem / QR dự thưởng (1 mã chơi 1 lần) *">
               <input placeholder="VD: TEM-2026-999" value={f.code} onChange={e => up('code', e.target.value)} />

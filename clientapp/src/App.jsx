@@ -73,6 +73,10 @@ const EXPORT_BLOCKED_PREFIXES = ['/simulator', '/play']
 function Layout({ orgState, reloadOrgs }) {
   const loc = useLocation()
   const nav = useNavigate()
+  const isPublicPlay = useMemo(() => {
+    const p = loc.pathname.toLowerCase()
+    return p === '/play' || p.startsWith('/play/')
+  }, [loc.pathname])
   const [ssoError, setSsoError] = useState(() => new URLSearchParams(window.location.search).get('sso_error') || '')
   const [cmdOpen, setCmdOpen] = useState(false)
   const [cmdQ, setCmdQ] = useState('')
@@ -171,6 +175,7 @@ function Layout({ orgState, reloadOrgs }) {
       reloadOrgs?.()
       return
     }
+    if (isPublicPlay) return
     if (!session.checked) return
     if (!ssoError) {
       startSsoLogin()
@@ -187,7 +192,7 @@ function Layout({ orgState, reloadOrgs }) {
     } catch (err) {
       console.warn('[MiniPromo] SSO retry check failed:', err?.message || err)
     }
-  }, [session.checked, session.authenticated, ssoError, startSsoLogin])
+  }, [session.checked, session.authenticated, ssoError, startSsoLogin, isPublicPlay])
 
   const activeMod = useMemo(() => MODULES.find(m => m.match(loc.pathname)) || MODULES[0], [loc.pathname])
   const activeSub = useMemo(() => {
@@ -282,6 +287,36 @@ function Layout({ orgState, reloadOrgs }) {
 
   const ssoAuthority = session?.ssoAuthority || 'https://minisso-pw2f.onrender.com'
   const copilotRoleLabel = (session?.authenticated && session?.roles?.length) ? session.roles.join(', ') : 'Trade Marketing · Brand Mgr · Admin'
+
+  if (isPublicPlay && !session.authenticated) {
+    return (
+      <div className="vsky-shell">
+        <main className="vsky-main" style={{ paddingTop: 16 }}>
+          <div className="vc-subbar">
+            <div className="breadcrumb">
+              <strong>MiniPromo</strong>
+              <span>/</span>
+              <span>Cổng Quay thưởng Tem QR Công khai</span>
+            </div>
+            <div className="row" style={{ gap: 8 }}>
+              <button type="button" className="btn ghost sm" onClick={startSsoLogin}>
+                Đăng nhập quản trị
+              </button>
+            </div>
+          </div>
+          <div className="content-body">
+            {flashMsg && (
+              <div className={`flash ${flashMsg.ok ? 'ok' : 'err'}`}>
+                <span>{flashMsg.text}</span>
+                <button type="button" className="btn xs gray" onClick={() => setFlashMsg(null)}>Đóng</button>
+              </div>
+            )}
+            <Outlet context={{ flash, authenticated: false }} />
+          </div>
+        </main>
+      </div>
+    )
+  }
 
   if (!session.checked || (!session.authenticated && (!ssoError || ssoRetrying))) {
     return (
@@ -394,7 +429,7 @@ function Layout({ orgState, reloadOrgs }) {
               <button type="button" className="btn xs gray" onClick={() => setFlashMsg(null)}>Đóng</button>
             </div>
           )}
-          <Outlet context={{ flash }} />
+          <Outlet context={{ flash, authenticated: true }} />
         </div>
       </main>
 
