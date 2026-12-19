@@ -325,6 +325,38 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
         return Ok(dto);
     }
 
+    private async Task ExpireReservationAsync(StockReservation rsv, DateTime now)
+    {
+        rsv.Status = "Expired";
+        var expItem = await db.FlashSaleItems.Include(i => i.Slot).FirstOrDefaultAsync(i => i.Id == rsv.ItemId);
+        if (expItem != null)
+            expItem.ReservedQty = Math.Max(0, expItem.ReservedQty - rsv.Qty);
+
+        var campaignId = expItem?.Slot?.CampaignId
+            ?? await db.FlashSaleSlots.Where(s => s.Id == rsv.SlotId).Select(s => (int?)s.CampaignId).FirstOrDefaultAsync();
+        if (campaignId.HasValue)
+        {
+            var expCamp = await db.Campaigns.FirstOrDefaultAsync(c => c.Id == campaignId.Value);
+            if (expCamp != null)
+            {
+                expCamp.BudgetReserved = Math.Max(0, expCamp.BudgetReserved - rsv.DiscountApplied);
+                db.BudgetLedgers.Add(new BudgetLedger
+                {
+                    OrgId = tenant.OrgId,
+                    CampaignId = expCamp.Id,
+                    CampaignCode = expCamp.Code,
+                    EntryType = "Expire",
+                    RefCode = rsv.ReservationId,
+                    Amount = rsv.DiscountApplied,
+                    BalanceAfter = Math.Max(0, expCamp.BudgetCap - expCamp.BudgetUsed - expCamp.BudgetReserved),
+                    Note = $"Hết hạn giữ chỗ TTL ({rsv.Qty}x {rsv.SkuCode})",
+                    CreatedBy = "checkout-expire",
+                    CreatedAt = now
+                });
+            }
+        }
+    }
+
     [HttpPost("checkout/reserve")]
     public async Task<IActionResult> ReserveFlashSale([FromBody] ReserveReq req)
     {
@@ -333,9 +365,7 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
         var expiredLocks = await db.StockReservations.Where(r => r.Status == "Locked" && r.ExpiresAt < now).ToListAsync();
         foreach (var ex in expiredLocks)
         {
-            ex.Status = "Expired";
-            var expItem = await db.FlashSaleItems.FirstOrDefaultAsync(i => i.Id == ex.ItemId);
-            if (expItem != null) expItem.ReservedQty = Math.Max(0, expItem.ReservedQty - ex.Qty);
+            await ExpireReservationAsync(ex, now);
         }
 
         var item = await db.FlashSaleItems.Include(i => i.Slot).FirstOrDefaultAsync(i => i.Id == req.FlashSaleItemId || (i.SlotId == req.SlotId && i.SkuCode == (req.SkuCode ?? "").ToUpperInvariant()));
@@ -392,9 +422,16 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
     [HttpPost("checkout/commit")]
     public async Task<IActionResult> CommitReservation([FromBody] ReservationActionReq req)
     {
+        var now = DateTime.UtcNow;
         var rsv = await db.StockReservations.FirstOrDefaultAsync(x => x.ReservationId == req.ReservationId);
         if (rsv == null) return NotFound(new { error = "Không tìm thấy giữ chỗ." });
         if (rsv.Status != "Locked") return BadRequest(new { error = $"Giữ chỗ đang ở trạng thái {rsv.Status}, không thể Commit." });
+        if (rsv.ExpiresAt < now)
+        {
+            await ExpireReservationAsync(rsv, now);
+            await db.SaveChangesAsync();
+            return StatusCode(StatusCodes.Status410Gone, new { error = "Giữ chỗ đã hết hạn TTL (15 phút), vui lòng giữ chỗ lại.", reservationId = rsv.ReservationId, status = rsv.Status });
+        }
 
         var item = await db.FlashSaleItems.Include(i => i.Slot).FirstOrDefaultAsync(i => i.Id == rsv.ItemId);
         if (item != null)

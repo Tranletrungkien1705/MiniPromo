@@ -487,7 +487,12 @@ public sealed class AntiFraudNd81Store
                 a.RuleLabel.Contains(term, StringComparison.OrdinalIgnoreCase));
         }
         if (!string.IsNullOrWhiteSpace(status) && !status.Equals("all", StringComparison.OrdinalIgnoreCase))
-            filtered = filtered.Where(a => a.Status.Equals(status, StringComparison.OrdinalIgnoreCase));
+        {
+            if (status.Equals("Active", StringComparison.OrdinalIgnoreCase))
+                filtered = filtered.Where(a => a.Status is "Open" or "Investigating");
+            else
+                filtered = filtered.Where(a => a.Status.Equals(status, StringComparison.OrdinalIgnoreCase));
+        }
         if (!string.IsNullOrWhiteSpace(ruleType) && !ruleType.Equals("all", StringComparison.OrdinalIgnoreCase))
             filtered = filtered.Where(a => a.RuleType.Equals(ruleType, StringComparison.OrdinalIgnoreCase));
         if (minRisk is > 0)

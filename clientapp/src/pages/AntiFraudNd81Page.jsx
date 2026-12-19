@@ -319,7 +319,7 @@ export default function AntiFraudNd81Page() {
       delta: `${summary?.highRiskAlerts ?? 0} rủi ro >= 85`,
       deltaType: 'up',
       subtext: `Rủi ro ước tính: ${fmtMoney(summary?.atRiskLoss ?? 0)}`,
-      onClick: () => { setMode('alerts'); setStatusFilter('Open'); setRuleFilter('all'); setMinRisk(0); setPage(1) }
+      onClick: () => { setMode('alerts'); setStatusFilter('Active'); setRuleFilter('all'); setMinRisk(0); setPage(1) }
     },
     {
       key: 'blocked',
@@ -358,7 +358,7 @@ export default function AntiFraudNd81Page() {
   )
 
   const builtInViews = useMemo(() => [
-    { id: 'v_high_risk', name: 'Rủi ro cao (>=85)', filters: { mode: 'alerts', statusFilter: 'Open', ruleFilter: 'all', minRisk: 85, concentratedOnly: false, q: '' }, count: summary?.highRiskAlerts },
+    { id: 'v_high_risk', name: 'Rủi ro cao (>=85)', filters: { mode: 'alerts', statusFilter: 'Active', ruleFilter: 'all', minRisk: 85, concentratedOnly: false, q: '' }, count: summary?.highRiskAlerts },
     { id: 'v_fp', name: 'Trùng Device Fingerprint', filters: { mode: 'alerts', statusFilter: 'all', ruleFilter: 'DeviceFingerprint', minRisk: 0, concentratedOnly: false, q: '' } },
     { id: 'v_vel', name: 'Vượt Velocity Cap', filters: { mode: 'alerts', statusFilter: 'all', ruleFilter: 'VelocityCap', minRisk: 0, concentratedOnly: false, q: '' } },
     { id: 'v_cccd', name: 'Trùng CCCD/SĐT ảo', filters: { mode: 'alerts', statusFilter: 'all', ruleFilter: 'DuplicateIdPhone', minRisk: 0, concentratedOnly: false, q: '' } },
@@ -388,7 +388,7 @@ export default function AntiFraudNd81Page() {
   const toolbarFilters = mode === 'alerts'
     ? [
         { key: 'all', label: 'Tất cả cảnh báo', active: statusFilter === 'all' && ruleFilter === 'all' && minRisk === 0, onClick: () => { setStatusFilter('all'); setRuleFilter('all'); setMinRisk(0); setPage(1) } },
-        { key: 'Open', label: 'Đang mở', count: summary?.openAlerts, active: statusFilter === 'Open', onClick: () => { setStatusFilter('Open'); setRuleFilter('all'); setPage(1) } },
+        { key: 'Active', label: 'Đang mở', count: summary?.openAlerts, active: statusFilter === 'Active', onClick: () => { setStatusFilter('Active'); setRuleFilter('all'); setPage(1) } },
         { key: 'DeviceFingerprint', label: 'Device Fingerprint', active: ruleFilter === 'DeviceFingerprint', onClick: () => { setRuleFilter('DeviceFingerprint'); setStatusFilter('all'); setPage(1) } },
         { key: 'VelocityCap', label: 'Velocity >5/h', active: ruleFilter === 'VelocityCap', onClick: () => { setRuleFilter('VelocityCap'); setStatusFilter('all'); setPage(1) } },
         { key: 'DuplicateIdPhone', label: 'CCCD/SĐT ảo', active: ruleFilter === 'DuplicateIdPhone', onClick: () => { setRuleFilter('DuplicateIdPhone'); setStatusFilter('all'); setPage(1) } },
