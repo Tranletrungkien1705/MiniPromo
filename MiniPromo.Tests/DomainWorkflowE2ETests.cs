@@ -66,6 +66,22 @@ public class DomainWorkflowE2ETests
             });
         });
 
+    [Fact]
+    public async Task OrgManagement_RequiresAdminRole()
+    {
+        var dbFile = Path.Combine(Path.GetTempPath(), $"minipromo_org_{Guid.NewGuid():N}.db");
+        await using var factory = CreateFactory(dbFile);
+        using var staff = factory.CreateClient();
+        staff.DefaultRequestHeaders.Add("X-Test-User", "promo-staff");
+        staff.DefaultRequestHeaders.Add("X-Test-Roles", "Trade Marketing");
+        using var admin = CreateAuthedClient(factory);
+        var orgs = await admin.GetFromJsonAsync<JsonElement>("/api/v1/orgs");
+        var id = orgs.GetProperty("items")[0].GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Forbidden, (await staff.PostAsync($"/api/v1/orgs/{id}/rotate-key", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await staff.PostAsync($"/api/v1/orgs/{id}/switch", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/v1/orgs/{id}/switch", null)).StatusCode);
+    }
+
     private static HttpClient CreateAuthedClient(WebApplicationFactory<Program> factory)
     {
         var client = factory.CreateClient();
