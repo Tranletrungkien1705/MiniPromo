@@ -533,8 +533,9 @@ public sealed class PromoExportService(AppDbContext db, ITenantContext? tenant) 
         return first.Keys.Select(k => new ExportColumnDto(k, k, 22)).ToList();
     }
 
-    private static object? GetCellValue(Dictionary<string, object?> row, string key)
+    private static object? GetCellValue(Dictionary<string, object?>? row, string key)
     {
+        if (row is null) return null;
         if (row.TryGetValue(key, out var val)) return val;
         foreach (var kv in row)
             if (string.Equals(kv.Key, key, StringComparison.OrdinalIgnoreCase)) return kv.Value;

@@ -91,9 +91,12 @@ public class PlatformCopilotAndConsentTests
             });
             Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
 
+            // Khách không đọc được đồng thuận của ai; người đã đăng nhập đọc được của mình.
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/consent/me?userId=u-promo-1")).StatusCode);
+            client.DefaultRequestHeaders.Add("X-Test-User", "trademkt");
             var ok = await client.PostAsJsonAsync("/api/v1/consent/accept", new
             {
-                userId = "u-promo-1",
+                userId = "trademkt",
                 email = "trademkt@minipromo.vn",
                 fullName = "Phạm Trade Marketing",
                 role = "Trade Marketing",
@@ -103,7 +106,7 @@ public class PlatformCopilotAndConsentTests
             });
             Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
 
-            var me = await client.GetFromJsonAsync<JsonElement>("/api/v1/consent/me?userId=u-promo-1");
+            var me = await client.GetFromJsonAsync<JsonElement>("/api/v1/consent/me");
             Assert.True(me.GetProperty("hasAcceptedTier1").GetBoolean());
             Assert.True(me.GetProperty("hasAcceptedTier2").GetBoolean());
         }

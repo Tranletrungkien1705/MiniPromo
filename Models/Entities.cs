@@ -246,7 +246,7 @@ public class FlashSaleItem : IOrgOwned
     public int Id { get; set; }
     public Guid OrgId { get; set; }
     public int SlotId { get; set; }
-    public FlashSaleSlot? Slot { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public FlashSaleSlot? Slot { get; set; }
     public string SkuCode { get; set; } = "";
     public string SkuName { get; set; } = "";
     public decimal OriginalPrice { get; set; }

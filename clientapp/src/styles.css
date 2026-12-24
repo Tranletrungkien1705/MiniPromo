@@ -1,11 +1,11 @@
 @import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 :root {
-  --brand: #00703c;
-  --brand-hover: #005a30;
-  --brand-soft: #ecfdf5;
-  --brand-border: #a7f3d0;
-  --brand-rgb: 0, 112, 60;
+  --brand: #ab3a5d;
+  --brand-hover: #8a2c49;
+  --brand-soft: #fbeff3;
+  --brand-border: #e6bccb;
+  --brand-rgb: 171, 58, 93;
   --accent: #10b981;
 
   --bg: #f6f8fb;
@@ -245,4 +245,54 @@ svg { max-width: 100%; height: auto; }
 @media print {
   .vsky-topbar, .vc-subbar, .no-print { display: none !important; }
   .vsky-main, .content-body { padding: 0 !important; max-width: none !important; }
+}
+/* Trang tổng quan: hội chợ buổi tối phủ kín màn đầu, chữ và số đứng trên cảnh */
+:root { --vc-brand: #ab3a5d; }
+.fg { --night: #1c1026; color: #33202e; }
+.fg h1, .fg h2 { font-family: 'Bricolage Grotesque Variable', 'Be Vietnam Pro', system-ui, sans-serif; margin: 0; letter-spacing: -.01em; }
+.fg p { margin: 0; font-size: 15px; line-height: 1.55; }
+.fg-night { position: relative; overflow: hidden; border-radius: 22px; min-height: max(570px, calc(100vh - 118px)); background: linear-gradient(#241638, #6b2550 62%, #35182f); display: flex; }
+.fg .fg-scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fg-night::before { content: ''; position: absolute; z-index: 1; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(28, 14, 38, .94) 0, rgba(28, 14, 38, .86) 24%, rgba(28, 14, 38, 0) 46%); }
+.fg-say { position: relative; z-index: 2; width: min(400px, 100%); padding: 34px 0 34px 38px; display: flex; flex-direction: column; justify-content: space-between; gap: 26px; color: #fff3e6; pointer-events: none; }
+.fg-say h1 { font-weight: 700; font-size: 28px; line-height: 1.12; }
+.fg-say h1 b { display: block; font-size: clamp(130px, 14vw, 208px); font-weight: 800; line-height: .8; letter-spacing: -.055em; margin: 6px 0 18px -6px; color: #ffd58c; }
+.fg-say p { max-width: 24em; margin-top: 12px; }
+.fg-todo { list-style: none; margin: 0; padding: 0; pointer-events: auto; }
+.fg-todo button { display: grid; grid-template-columns: 52px 1fr; align-items: center; width: 100%; min-height: 46px; padding: 4px 0; border: 0; background: none; color: inherit; text-align: left; font: 500 15px/1.35 'Be Vietnam Pro', system-ui, sans-serif; cursor: pointer; }
+.fg-todo b { font: 700 27px/1 'Bricolage Grotesque Variable', sans-serif; color: #ffd58c; } .fg-todo .late b, .fg-todo .late { color: #ffb3b9; }
+.fg-todo button:hover span, .fg-link:hover, .fg-burn button:hover span, .fg-last button:hover strong { text-decoration: underline; text-underline-offset: 4px; }
+.fg-rows { display: grid; grid-template-columns: 1.15fr 1fr; gap: 68px; padding: 46px 30px 34px; }
+.fg-rows h2 { font-size: 24px; font-weight: 700; margin-bottom: 16px; }
+.fg-rows ul { list-style: none; margin: 0; padding: 0; }
+.fg-burn button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 18px; width: 100%; padding: 13px 0; border: 0; background: none; text-align: left; font: 600 15px/1.4 'Be Vietnam Pro', system-ui, sans-serif; color: inherit; cursor: pointer; }
+.fg-burn em { font-style: normal; font-weight: 500; font-size: 13.5px; color: #70505f; font-variant-numeric: tabular-nums; }
+.fg-burn i { grid-column: 1 / -1; height: 12px; border-radius: 6px; background: #f3dfe4; overflow: hidden; } .fg-burn u { display: block; height: 100%; min-width: 3px; border-radius: 6px; background: var(--vc-brand); } .fg-burn i.late u { background: #c8811a; }
+.fg-side figure { margin: 0 0 40px; }
+.fg-bars { display: flex; align-items: flex-end; gap: 6px; height: 150px; border-bottom: 1px solid #dcc3cb; }
+.fg-bars span { flex: 1; height: 100%; display: flex; align-items: flex-end; } .fg-bars i { display: flex; align-items: flex-end; width: 100%; background: #e9c8d2; border-radius: 4px 4px 0 0; overflow: hidden; } .fg-bars u { display: block; width: 100%; background: var(--vc-brand); }
+.fg-side figcaption { display: flex; justify-content: space-between; padding-top: 8px; font-size: 13px; color: #70505f; } .fg-side .key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 5px 0 10px; background: #e9c8d2; } .fg-side .key i.win { background: var(--vc-brand); }
+.fg-last li + li { border-top: 1px solid #f0dfe4; }
+.fg-last button { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: 3px 16px; width: 100%; padding: 12px 0; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.fg-last strong { font-size: 15px; font-weight: 600; } .fg-last b { font-size: 14px; font-weight: 500; text-align: right; color: #70505f; } .fg-last b.win { font-weight: 600; color: var(--vc-brand); }
+.fg-last span, .fg-last time { font-size: 13px; color: #70505f; } .fg-last time { text-align: right; }
+.fg-link { min-height: 44px; padding: 0; border: 0; background: none; font: 600 15px 'Be Vietnam Pro', system-ui, sans-serif; color: var(--vc-brand); cursor: pointer; }
+.fg-skel { width: 100%; border-radius: 10px; background: linear-gradient(100deg, rgba(171, 58, 93, .10) 30%, rgba(171, 58, 93, .22) 50%, rgba(171, 58, 93, .10) 70%) 0 0 / 220% 100%; animation: fg-wait 1.4s linear infinite; }
+.fg-say .fg-skel { width: 300px; background-image: linear-gradient(100deg, rgba(255, 225, 200, .10) 30%, rgba(255, 225, 200, .22) 50%, rgba(255, 225, 200, .10) 70%); }
+@keyframes fg-wait { to { background-position: -220% 0; } }
+.fg-failed button { min-height: 44px; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; text-decoration: underline; cursor: pointer; pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { .fg-skel { animation: none; } }
+@media (max-width: 900px) {
+  .fg-night { min-height: 0; padding-bottom: 500px; border-radius: 14px; } .fg-night::before { background: linear-gradient(rgba(28, 14, 38, .78) 0, rgba(28, 14, 38, .55) 45%, rgba(28, 14, 38, 0) 66%); }
+  .fg-say { width: 100%; padding: 22px 18px 0; } .fg-say h1 { font-size: 23px; } .fg-say h1 b { font-size: 118px; }
+  .fg-rows { grid-template-columns: minmax(0, 1fr); gap: 40px; padding: 32px 6px; }
+}
+
+/* Thanh menu, nút nổi theo màu riêng của app */
+html:root { --vsky-brand: var(--vc-brand); --vsky-brand-hover: color-mix(in srgb, var(--vc-brand) 82%, #000); --vsky-brand-soft: color-mix(in srgb, var(--vc-brand) 9%, #fff); --vsky-brand-border: color-mix(in srgb, var(--vc-brand) 32%, #fff); }
+html body .vc-copilot-fab { background: var(--vc-brand); }
+/* phone: the name gives way so "Đăng xuất" stays on screen */
+@media (max-width: 480px) {
+  .promo-user-btn { display: none !important; }
+  .vc-org-select { max-width: 82px; }
 }

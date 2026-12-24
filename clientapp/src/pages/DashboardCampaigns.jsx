@@ -1,329 +1,157 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, fmtMoney, fmtDate, fmtDateTime, CAMP_STATUSES, CHANNELS } from '../api'
 import { Icon, Badge, Flash, Field, Pager, Modal, Drawer, QrImg } from '../components/Ui'
-import { VinaWorkflowMap, VinaSavedViewsBar, useVinaPageExport } from '../vinacore-ui'
+import { VinaSavedViewsBar, useVinaPageExport } from '../vinacore-ui'
 import { EntryDetailDrawer } from './EntriesPlay'
+import { VinaScene } from '../scene/VinaScene.jsx'
+
+const SOURCES = {
+  d: () => api.dashboard(),
+  camps: () => api.campaigns(),
+  entries: () => api.entries()
+}
+const nf = new Intl.NumberFormat('vi-VN')
+const dayOf = (v) => new Date(v).toLocaleDateString('sv-SE')
+const short = (day) => `${day.slice(8)}/${day.slice(5, 7)}`
+
+// Mỗi khối tự tải và tự báo lỗi, một nguồn hỏng không làm trắng cả trang.
+function Part({ of, state, retry, height = 80, children }) {
+  const broken = of.filter(k => state.failed[k])
+  if (broken.length) return <p className="fg-failed" role="alert">Không tải được phần này. <button type="button" onClick={() => broken.forEach(retry)}>Thử lại</button></p>
+  if (of.some(k => !state.data[k])) return <div className="fg-skel" style={{ height }} role="status" aria-label="Đang tải" />
+  return children()
+}
 
 export function Dashboard() {
   const nav = useNavigate()
-  const [d, setD] = useState(null)
-  const [camps, setCamps] = useState([])
-  const [entries, setEntries] = useState([])
-  const [pipeStats, setPipeStats] = useState({
-    orgsCount: 0,
-    rulesCount: 0,
-    bundlesCount: 0,
-    filingsCount: 0,
-    vouchersCount: 0,
-    flashItemsCount: 0,
-    activeLocksCount: 0,
-    fraudRulesCount: 0,
-    ledgersCount: 0,
-    burnRatePct: 0,
-    roiMultiplier: 0
-  })
-  const [openCampId, setOpenCampId] = useState(null)
+  const [state, setState] = useState({ data: {}, failed: {} })
   const [openEntry, setOpenEntry] = useState(null)
-  const [dashFilter, setDashFilter] = useState({ status: '', channel: '' })
+  const [mark, setMark] = useState('now')
 
-  const load = async () => {
-    const [rd, rc, re] = await Promise.all([api.dashboard(), api.campaigns({ page: 1, pageSize: 15 }), api.entries({ page: 1, pageSize: 15 })])
-    setD(rd.data)
-    setCamps(rc.data.items || rc.data || [])
-    setEntries(re.data.items || re.data || [])
-
-    const [orgsRes, rulesRes, bundlesRes, filingsRes, vouchersRes, fsRes, fraudRes, ledgersRes, biRes] = await Promise.allSettled([
-      api.orgs({ page: 1, pageSize: 1 }),
-      api.rules({ page: 1, pageSize: 1 }),
-      api.bundles({ page: 1, pageSize: 1 }),
-      api.tradeFilings({ page: 1, pageSize: 1 }),
-      api.vouchers({ page: 1, pageSize: 1 }),
-      api.flashSales(),
-      api.antiFraudRules({ page: 1, pageSize: 1 }),
-      api.budgetLedgers({ page: 1, pageSize: 1 }),
-      api.promoBi()
-    ])
-    const val = (r) => (r.status === 'fulfilled' ? r.value?.data : null)
-    const fsData = val(fsRes)
-    const biData = val(biRes)
-    const flashSlots = fsData?.slots || []
-    const flashItemsCount = flashSlots.reduce((acc, s) => acc + (s.items?.length || 0), 0)
-    const activeLocksCount = (fsData?.reservations || []).filter(x => x.status === 'Reserved' || x.status === 'Locked').length
-
-    setPipeStats({
-      orgsCount: val(orgsRes)?.totalCount ?? (val(orgsRes)?.items?.length || 1),
-      rulesCount: val(rulesRes)?.totalCount ?? 0,
-      bundlesCount: val(bundlesRes)?.totalCount ?? 0,
-      filingsCount: val(filingsRes)?.totalCount ?? 0,
-      vouchersCount: val(vouchersRes)?.totalCount ?? 0,
-      flashItemsCount,
-      activeLocksCount,
-      fraudRulesCount: val(fraudRes)?.totalCount ?? 0,
-      ledgersCount: val(ledgersRes)?.totalCount ?? 0,
-      burnRatePct: biData?.summary?.burnRatePct ?? 0,
-      roiMultiplier: biData?.summary?.netRoiMultiplier ?? 0
-    })
+  const load = (key) => {
+    setState(s => ({ ...s, failed: { ...s.failed, [key]: false } }))
+    return SOURCES[key]()
+      .then(r => setState(s => ({ ...s, data: { ...s.data, [key]: r.data?.items || r.data } })))
+      .catch(() => setState(s => ({ ...s, failed: { ...s.failed, [key]: true } })))
   }
-  useEffect(() => { load() }, [])
+  const loadAll = () => Object.keys(SOURCES).forEach(load)
+  useEffect(() => { loadAll() }, [])
 
   useVinaPageExport({
-    title: 'Bảng điều khiển Khuyến mãi & Ngân sách',
+    title: 'Tổng quan chương trình khuyến mãi',
     onExportExcel: () => api.exportPromoXlsx(),
     onExportPdf: () => api.exportPromoPdf()
   }, [])
 
-  if (!d) return <div className="card muted">Đang tải tổng quan khuyến mãi…</div>
+  const { d, camps, entries } = state.data
+  const live = useMemo(() => (camps || []).filter(c => c.live)
+    .map(c => ({ ...c, tight: (c.budgetCap > 0 && c.burnRatePct >= 85) || (c.prizesTotal > 0 && c.prizesLeft === 0) }))
+    .sort((a, b) => b.tight - a.tight || b.burnRatePct - a.burnRatePct), [camps])
+  const seats = live.slice(0, 8)
+  const scene = useMemo(() => ({ rows: seats.map(c => ({ bad: c.tight })), mark }), [live, mark])
+  const note = (c) => [c.budgetCap > 0 ? `đã chi ${nf.format(c.burnRatePct)}% ngân sách` : null, c.prizesTotal > 0 ? `còn ${nf.format(c.prizesLeft)}/${nf.format(c.prizesTotal)} giải` : null].filter(Boolean).join(', ') || c.channel
 
-  const maxPlays = Math.max(1, ...(d.top || []).map(t => t.plays))
-  const pendingClaims = entries.filter(e => e.win && e.claim === 1).length
-  const claimedCount = entries.filter(e => e.win && e.claim === 2).length
-  const loseCount = entries.filter(e => !e.win).length
-  const maxBreak = Math.max(1, pendingClaims, claimedCount, loseCount)
+  const waiting = (entries || []).filter(e => e.win && e.claim === 1)
+  const todos = d && camps && entries ? [
+    { n: d.pendingApproval, text: 'chương trình chờ duyệt', to: '/campaigns' },
+    { n: live.filter(c => c.tight).length, text: 'chương trình sắp hết ngân sách hoặc hết giải', to: '/campaigns', late: true },
+    { n: waiting.length, text: 'giải chưa trao cho khách', to: '/entries' },
+    { n: d.paused, text: 'chương trình đang tạm dừng', to: '/campaigns' }
+  ].filter(t => t.n > 0) : []
 
-  const workflowSteps = [
-    {
-      id: 'b1',
-      stepNo: 1,
-      phase: 'input',
-      title: 'Khai báo Tổ chức, Kênh & Ngân sách',
-      subtitle: `${pipeStats.orgsCount} tổ chức/tenant · ${d.campaigns} chiến dịch & trần BudgetCap`,
-      role: 'Marketing',
-      count: pipeStats.orgsCount,
-      countLabel: 'tổ chức',
-      status: 'ok',
-      to: '/masters/orgs'
-    },
-    {
-      id: 'b2',
-      stepNo: 2,
-      phase: 'input',
-      title: 'Thiết lập Quy tắc, Combo & Stacking',
-      subtitle: `${pipeStats.rulesCount} quy tắc Rule Engine · ${pipeStats.bundlesCount} gói Combo`,
-      role: 'Marketing',
-      count: pipeStats.rulesCount + pipeStats.bundlesCount,
-      countLabel: 'rule/combo',
-      status: 'ok',
-      to: '/rules'
-    },
-    {
-      id: 'b3',
-      stepNo: 3,
-      phase: 'approve',
-      title: 'Kiểm tra MarginGuard & Duyệt NĐ81',
-      subtitle: `${pipeStats.filingsCount} hồ sơ Sở Công Thương · ${d.pendingApproval ?? 0} CD chờ duyệt`,
-      role: 'Tài chính',
-      count: pipeStats.filingsCount + (d.pendingApproval ?? 0),
-      pendingCount: d.pendingApproval ?? 0,
-      countLabel: (d.pendingApproval ?? 0) > 0 ? 'chờ duyệt' : 'hồ sơ NĐ81',
-      status: (d.pendingApproval ?? 0) > 0 ? 'warn' : 'ok',
-      to: '/legal-claims',
-      passLabel: 'Phát hành Voucher',
-      passRoute: '/vouchers',
-      failLabel: 'Sửa Chiến dịch',
-      failRoute: '/campaigns'
-    },
-    {
-      id: 'b4',
-      stepNo: 4,
-      phase: 'process',
-      title: 'Phát hành Voucher / Flash Sale / Tem quay',
-      subtitle: `${pipeStats.vouchersCount} mã Voucher · ${pipeStats.flashItemsCount} slot Flash Sale`,
-      role: 'Vận hành',
-      count: pipeStats.vouchersCount + pipeStats.flashItemsCount,
-      countLabel: 'mã & slot',
-      status: 'ok',
-      to: '/vouchers'
-    },
-    {
-      id: 'b5',
-      stepNo: 5,
-      phase: 'process',
-      title: 'Kiểm định Anti-Fraud & Giữ chỗ Tồn kho',
-      subtitle: `${pipeStats.fraudRulesCount} quy tắc chặn · Đã chặn ${d.blockedFraudCount ?? 0} lượt gian lận`,
-      role: 'Hệ thống',
-      count: pipeStats.fraudRulesCount + pipeStats.activeLocksCount,
-      pendingCount: d.blockedFraudCount ?? 0,
-      countLabel: 'quy tắc/lock',
-      status: (d.blockedFraudCount ?? 0) > 0 ? 'danger' : 'ok',
-      to: '/anti-fraud',
-      passLabel: 'Chốt Ngân sách',
-      passRoute: '/campaigns',
-      failLabel: 'Hồ sơ Gian lận NĐ81',
-      failRoute: '/antifraud-nd81'
-    },
-    {
-      id: 'b6',
-      stepNo: 6,
-      phase: 'finance',
-      title: 'Theo dõi Burn-Rate & Chốt Chi phí KM',
-      subtitle: `Burn-rate ${pipeStats.burnRatePct}% · ${pipeStats.ledgersCount} bút toán sổ cái ngân sách`,
-      role: 'Kế toán',
-      count: pipeStats.ledgersCount,
-      countLabel: 'bút toán',
-      status: pipeStats.burnRatePct >= 80 ? 'warn' : 'ok',
-      to: '/campaigns',
-      passLabel: 'Báo cáo ROI',
-      passRoute: '/reports',
-      failLabel: 'Kiểm tra Stacking',
-      failRoute: '/simulator'
-    },
-    {
-      id: 'b7',
-      stepNo: 7,
-      phase: 'done',
-      title: 'Phễu Voucher & ROI Chiến dịch',
-      subtitle: `ROI ${pipeStats.roiMultiplier}x · ${d.totalPlays} lượt quay · ${d.totalWins} trúng thưởng`,
-      role: 'Quản lý',
-      count: d.totalPlays,
-      countLabel: 'lượt · ROI',
-      status: 'ok',
-      to: '/reports'
-    }
-  ]
-
-  const activeWfId = (d.pendingApproval ?? 0) > 0 ? 'b3' : (d.blockedFraudCount ?? 0) > 0 ? 'b5' : 'b4'
+  const days = Array.from({ length: 14 }, (_, i) => {
+    const day = dayOf(Date.now() - (13 - i) * 864e5)
+    const of = (entries || []).filter(e => dayOf(e.createdAt) === day)
+    return { day, plays: of.length, wins: of.filter(e => e.win).length }
+  })
+  const top = Math.max(1, ...days.map(x => x.plays))
+  const total = days.reduce((n, x) => n + x.plays, 0)
 
   return (
-    <>
-      <VinaWorkflowMap
-        title="Luồng Khuyến mãi Đa kênh & Flash Sale (7 Bước Đầu – Cuối)"
-        subtitle="Theo dõi thời gian thực từ Khai báo Kênh & Ngân sách → Stacking NĐ81 → Phát hành → Anti-Fraud → Quyết toán ROI. Chọn vai trò để lọc hoặc nhấp trực tiếp để mở màn hình."
-        steps={workflowSteps}
-        activeStepId={activeWfId}
-        onSelectStep={(step) => {
-          const target = step?.route || step?.to
-          if (target) nav(target)
-        }}
-      />
-      <div className="kpi-grid">
-        <div className="kpi">
-          <div className="kpi-top"><span className="kpi-label">Tổng chiến dịch</span><div className="kpi-icon"><Icon name="flag" size={17} /></div></div>
-          <div className="kpi-val">{d.campaigns}</div>
-          <div className="kpi-sub"><span>LIVE: {d.running} · Chờ duyệt: {d.pendingApproval ?? 0} · Tạm dừng: {d.paused ?? 0}</span><span className="delta-up">LIVE</span></div>
-        </div>
-        <div className="kpi">
-          <div className="kpi-top"><span className="kpi-label">Tổng lượt quay / Chơi</span><div className="kpi-icon"><Icon name="spark" size={17} /></div></div>
-          <div className="kpi-val">{d.totalPlays}</div>
-          <div className="kpi-sub"><span>Tỷ lệ trúng: {d.totalPlays ? Math.round((d.totalWins / d.totalPlays) * 100) : 0}% ({d.totalWins} trúng)</span></div>
-        </div>
-        <div className="kpi">
-          <div className="kpi-top"><span className="kpi-label">Giá trị giải đã trao</span><div className="kpi-icon"><Icon name="award" size={17} /></div></div>
-          <div className="kpi-val" style={{ color: 'var(--ok)', fontSize: 20 }}>{fmtMoney(d.valueAwarded)}</div>
-          <div className="kpi-sub"><span>Chờ trao: {pendingClaims} lượt</span></div>
-        </div>
-        <div className="kpi" style={{ cursor: 'pointer' }} onClick={() => nav('/anti-fraud')}>
-          <div className="kpi-top"><span className="kpi-label">Lượt gian lận đã chặn</span><div className="kpi-icon"><Icon name="shield" size={17} /></div></div>
-          <div className="kpi-val" style={{ color: 'var(--err)' }}>{d.blockedFraudCount ?? 0}</div>
-          <div className="kpi-sub"><span>Nhấn xem log Anti-Fraud ›</span></div>
-        </div>
-      </div>
-
-      <div className="charts-grid">
-        <div className="card">
-          <div className="card-header"><h2 className="card-title">Hiệu suất Top chiến dịch</h2><span className="muted">Theo số lượt tham gia</span></div>
-          <svg viewBox="0 0 460 140" style={{ width: '100%', height: 148 }} role="img" aria-label="Hiệu suất chiến dịch">
-            {(d.top || []).slice(0, 4).map((t, i) => {
-              const y = 12 + i * 32
-              const w = Math.max(10, (t.plays / maxPlays) * 215)
-              return (
-                <g key={i}>
-                  <text x="4" y={y + 15} fontSize="11.5" fill="#475569" fontWeight="600">{t.campaign.slice(0, 20)}</text>
-                  <rect x="145" y={y + 3} width="215" height="16" rx="5" fill="#fffbeb" />
-                  <rect x="145" y={y + 3} width={w} height="16" rx="5" fill="#b45309" />
-                  <text x="368" y={y + 15} fontSize="11.5" fill="#0f172a" fontWeight="700">{t.plays} lượt ({t.wins} trúng)</text>
-                </g>
-              )
-            })}
-          </svg>
-        </div>
-
-        <div className="card">
-          <div className="card-header"><h2 className="card-title">Phân loại kết quả & Trao thưởng</h2></div>
-          <svg viewBox="0 0 360 140" style={{ width: '100%', height: 148 }} role="img" aria-label="Phân loại kết quả">
-            {[
-              { lbl: 'Đã trao thưởng', v: claimedCount, c: '#059669' },
-              { lbl: 'Chờ trao thưởng', v: pendingClaims, c: '#d97706' },
-              { lbl: 'Chưa trúng', v: loseCount, c: '#94a3b8' }
-            ].map((b, i) => (
-              <g key={b.lbl}>
-                <text x="4" y={18 + i * 38 + 12} fontSize="12" fill="#475569" fontWeight="600">{b.lbl}</text>
-                <rect x="120" y={18 + i * 38} width="180" height="16" rx="5" fill="#f1f5f9" />
-                <rect x="120" y={18 + i * 38} width={Math.max(8, (b.v / maxBreak) * 180)} height="16" rx="5" fill={b.c} />
-                <text x="312" y={18 + i * 38 + 12} fontSize="12" fill="#0f172a" fontWeight="700">{b.v}</text>
-              </g>
-            ))}
-          </svg>
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="card-header">
-          <h2 className="card-title">Chiến dịch khuyến mãi & Kiểm soát Ngân sách</h2>
-          <button type="button" className="btn ghost sm" onClick={() => nav('/campaigns')}>Xem tất cả & Phê duyệt ›</button>
-        </div>
-        <VinaSavedViewsBar
-          appCode="minipromo"
-          screenKey="dashboard-campaigns"
-          apiBaseUrl="/api/v1/saved-views"
-          currentFilters={dashFilter}
-          defaultViews={[
-            { id: 'dash-live', name: 'Đang chạy Live', isPinned: true, filters: { status: '1', channel: '' } },
-            { id: 'dash-tiktok', name: 'TikTok Shop', isPinned: false, filters: { status: '', channel: 'TikTok Shop' } }
-          ]}
-          onApplyView={(f) => setDashFilter({ status: f.status !== undefined ? String(f.status) : '', channel: f.channel || '' })}
-          onResetFilters={() => setDashFilter({ status: '', channel: '' })}
+    <div className="fg" data-dash="tran-man">
+      <section className="fg-night" onMouseEnter={() => setMark('now')}>
+        <VinaScene
+          className="fg-scene"
+          label="Vòng đu quay đêm hội, mỗi khoang sáng là một chương trình đang chạy"
+          load={() => import('../scene/fairground.js')}
+          data={scene}
+          items={seats.map(c => ({ label: c.name, note: note(c) }))}
+          onPick={(i) => seats[i] && nav(`/campaigns/${encodeURIComponent(seats[i].code)}`)}
         />
-        <div className="table-wrap">
-          <table data-no-row-detail="true">
-            <thead><tr><th>Mã</th><th>Tên chiến dịch</th><th>Kênh</th><th>Thời gian</th><th className="right">Ngân sách đã chi / Trần</th><th>Trạng thái</th><th></th></tr></thead>
-            <tbody>
-              {camps
-                .filter(c => (!dashFilter.status || String(c.status) === dashFilter.status) && (!dashFilter.channel || c.channel === dashFilter.channel))
-                .slice(0, 8)
-                .map(c => (
-                <tr key={c.id} className="clickable" data-no-row-detail="true" onClick={() => nav(`/campaigns/${encodeURIComponent(c.code)}`)}>
-                  <td className="mono" style={{ fontWeight: 600 }}>{c.code}</td>
-                  <td><div className="cell-ellipsis" style={{ fontWeight: 600 }}>{c.name}</div></td>
-                  <td><span className="pill">{c.channel || 'Omnichannel'}</span></td>
-                  <td className="tnum muted">{fmtDate(c.fromDate)} → {fmtDate(c.toDate)}</td>
-                  <td className="right tnum">{fmtMoney(c.budgetUsed)} / {c.budgetCap > 0 ? fmtMoney(c.budgetCap) : '∞'}</td>
-                  <td><Badge text={c.statusText} css={c.statusCss} />{c.live && <span className="badge success" style={{ marginLeft: 5 }}>LIVE</span>}</td>
-                  <td className="right"><span className="row-arrow">›</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="fg-say">
+          <Part of={['d']} state={state} retry={load} height={210}>
+            {() => (
+              <>
+                <h1><b>{nf.format(d.running)}</b><span>chương trình đang chạy</span></h1>
+                <p>{d.totalPlays > 0 ? `${nf.format(d.totalPlays)} lượt quay, ${nf.format(d.totalWins)} lượt trúng. Đã trao ${fmtMoney(d.valueAwarded)} tiền giải.` : 'Chưa có lượt quay nào.'}</p>
+              </>
+            )}
+          </Part>
+          <Part of={['d', 'camps', 'entries']} state={state} retry={load} height={150}>
+            {() => todos.length === 0 ? <p>Không có việc nào đang chờ.</p> : (
+              <ul className="fg-todo">
+                {todos.map(t => <li key={t.text}><button type="button" className={t.late ? 'late' : ''} onClick={() => nav(t.to)}><b>{nf.format(t.n)}</b><span>{t.text}</span></button></li>)}
+              </ul>
+            )}
+          </Part>
+          {camps && live.length === 0 && <p className="fg-none">Chưa có chương trình nào chạy nên vòng quay chưa thắp đèn.</p>}
         </div>
-      </div>
+      </section>
 
-      <div className="card">
-        <div className="card-header">
-          <h2 className="card-title">Lượt chơi gần đây</h2>
-          <span className="muted">Nhấp vào dòng để xem chi tiết & xác nhận trao thưởng</span>
+      <section className="fg-rows">
+        <div className="fg-burn">
+          <h2>Ngân sách đã dùng</h2>
+          <Part of={['camps']} state={state} retry={load} height={300}>
+            {() => live.length === 0 ? <p>Chưa có chương trình nào đang chạy.</p> : (
+              <ul>
+                {live.slice(0, 7).map(c => (
+                  <li key={c.id}>
+                    <button type="button" onClick={() => nav(`/campaigns/${encodeURIComponent(c.code)}`)}>
+                      <span>{c.name}</span>
+                      <em>{c.budgetCap > 0 ? `${fmtMoney(c.budgetUsed)} / ${fmtMoney(c.budgetCap)}` : `${fmtMoney(c.budgetUsed)}, không đặt trần`}</em>
+                      <i className={c.tight ? 'late' : ''}><u style={{ width: `${Math.min(100, c.burnRatePct)}%` }} /></i>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Part>
         </div>
-        <div className="table-wrap">
-          <table>
-            <thead><tr><th>Mã dự thưởng</th><th>Chiến dịch</th><th>Khách hàng</th><th>Kết quả</th><th>Trao thưởng</th><th></th></tr></thead>
-            <tbody>
-              {entries.slice(0, 6).map(e => (
-                <tr key={e.id} className="clickable" onClick={() => setOpenEntry(e)}>
-                  <td className="mono">{e.code}</td>
-                  <td className="cell-ellipsis">{e.campaign}</td>
-                  <td>{e.customerName || 'Khách vãng lai'}{e.phone ? ` · ${e.phone}` : ''}</td>
-                  <td>{e.win ? <Badge text={e.prizeName} css="success" /> : <span className="muted">Không trúng</span>}</td>
-                  <td>{e.win ? <Badge text={e.claimText} css={e.claim === 2 ? 'success' : 'warning'} /> : <span className="muted">—</span>}</td>
-                  <td className="right"><span className="row-arrow">›</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="fg-side">
+          <h2>Lượt quay 14 ngày qua</h2>
+          <Part of={['entries']} state={state} retry={load} height={170}>
+            {() => total === 0 ? <p>14 ngày qua chưa có lượt quay nào.</p> : (
+              <figure>
+                <div className="fg-bars" role="img" aria-label={days.filter(x => x.plays).map(x => `${short(x.day)}: ${x.plays} lượt, ${x.wins} trúng`).join('; ')}>
+                  {days.map(x => <span key={x.day} title={`${short(x.day)}: ${x.plays} lượt, ${x.wins} trúng`}><i style={{ height: `${(x.plays / top) * 100}%` }}><u style={{ height: x.plays ? `${(x.wins / x.plays) * 100}%` : 0 }} /></i></span>)}
+                </div>
+                <figcaption><span>{short(days[0].day)}</span><span className="key"><i className="win" />Trúng <i />Không trúng</span><span>{short(days[13].day)}</span></figcaption>
+              </figure>
+            )}
+          </Part>
+          <h2>Vừa quay</h2>
+          <Part of={['entries']} state={state} retry={load} height={300}>
+            {() => entries.length === 0 ? <p>Chưa có lượt quay nào.</p> : (
+              <ul className="fg-last" onMouseEnter={() => setMark('recent')}>
+                {entries.slice(0, 6).map(e => (
+                  <li key={e.id}>
+                    <button type="button" onClick={() => setOpenEntry(e)}>
+                      <strong>{e.customerName || 'Khách vãng lai'}</strong>
+                      <b className={e.win ? 'win' : ''}>{e.win ? e.prizeName : 'Không trúng'}</b>
+                      <span>{e.campaign}</span><time>{fmtDateTime(e.createdAt)}</time>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Part>
+          <button type="button" className="fg-link" onClick={() => nav('/entries')}>Xem tất cả lượt quay</button>
         </div>
-      </div>
+      </section>
 
-      {openCampId && <CampaignDetailDrawer id={openCampId} onClose={() => setOpenCampId(null)} onChanged={load} />}
-      {openEntry && <EntryDetailDrawer entry={openEntry} onClose={() => setOpenEntry(null)} onChanged={load} />}
-    </>
+      {openEntry && <EntryDetailDrawer entry={openEntry} onClose={() => setOpenEntry(null)} onChanged={loadAll} />}
+    </div>
   )
 }
 

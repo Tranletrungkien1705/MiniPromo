@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App.jsx'
 import './vinacore-ui/styles/vinacore-responsive.css'
+import '@fontsource-variable/bricolage-grotesque'
 import './styles.css'
 import { VinaI18nProvider } from './vinacore-ui/index.js'
 

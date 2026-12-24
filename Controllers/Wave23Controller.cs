@@ -319,7 +319,10 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
         var slot = await db.FlashSaleSlots.FirstOrDefaultAsync(x => x.Id == slotId);
         if (slot == null) return NotFound();
         dto.Id = 0; dto.OrgId = tenant.OrgId; dto.SlotId = slotId;
-        dto.SkuCode = dto.SkuCode.Trim().ToUpperInvariant();
+        dto.SkuCode = (dto.SkuCode ?? "").Trim().ToUpperInvariant();
+        if (dto.SkuCode == "" || dto.FlashPrice < 0 || dto.OriginalPrice < dto.FlashPrice || dto.AllocatedQuota <= 0)
+            return BadRequest(new { error = "Cần mã hàng, số suất lớn hơn 0 và giá flash không cao hơn giá gốc." });
+        dto.SoldQty = dto.ReservedQty = 0;
         db.FlashSaleItems.Add(dto);
         await db.SaveChangesAsync();
         return Ok(dto);
@@ -360,6 +363,7 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
     [HttpPost("checkout/reserve")]
     public async Task<IActionResult> ReserveFlashSale([FromBody] ReserveReq req)
     {
+        await using var tx = await db.LockCampaignsAsync(c => c.OrgId == tenant.OrgId);
         var now = DateTime.UtcNow;
         // Release expired locks first
         var expiredLocks = await db.StockReservations.Where(r => r.Status == "Locked" && r.ExpiresAt < now).ToListAsync();
@@ -378,7 +382,7 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
             return UnprocessableEntity(new { error = $"Không đủ quota Flash Sale (còn {item.RemainingQty}, yêu cầu {qty})." });
 
         item.ReservedQty += qty;
-        var resId = $"RSV-{now:yyyyMMddHHmm}-{Random.Shared.Next(100, 999)}";
+        var resId = $"RSV-{now:yyyyMMddHHmm}-{GenSerial("R")}";
         var reserve = new StockReservation
         {
             OrgId = tenant.OrgId,
@@ -416,12 +420,14 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
             });
         }
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
         return Ok(new { reservationId = resId, status = reserve.Status, expiresAt = reserve.ExpiresAt, remainingAfterLock = item.RemainingQty });
     }
 
     [HttpPost("checkout/commit")]
     public async Task<IActionResult> CommitReservation([FromBody] ReservationActionReq req)
     {
+        await using var tx = await db.LockCampaignsAsync(c => c.OrgId == tenant.OrgId);
         var now = DateTime.UtcNow;
         var rsv = await db.StockReservations.FirstOrDefaultAsync(x => x.ReservationId == req.ReservationId);
         if (rsv == null) return NotFound(new { error = "Không tìm thấy giữ chỗ." });
@@ -430,6 +436,7 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
         {
             await ExpireReservationAsync(rsv, now);
             await db.SaveChangesAsync();
+            await tx.CommitAsync();
             return StatusCode(StatusCodes.Status410Gone, new { error = "Giữ chỗ đã hết hạn TTL (15 phút), vui lòng giữ chỗ lại.", reservationId = rsv.ReservationId, status = rsv.Status });
         }
 
@@ -462,12 +469,14 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
             });
         }
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
         return Ok(new { rsv.ReservationId, rsv.Status, soldQty = item?.SoldQty, remainingQty = item?.RemainingQty });
     }
 
     [HttpPost("checkout/void")]
     public async Task<IActionResult> VoidReservation([FromBody] ReservationActionReq req)
     {
+        await using var tx = await db.LockCampaignsAsync(c => c.OrgId == tenant.OrgId);
         var rsv = await db.StockReservations.FirstOrDefaultAsync(x => x.ReservationId == req.ReservationId);
         if (rsv == null) return NotFound();
         if (rsv.Status is "Released" or "Expired") return BadRequest(new { error = "Giữ chỗ đã giải phóng trước đó." });
@@ -502,6 +511,7 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
             });
         }
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
         return Ok(new { rsv.ReservationId, rsv.Status, remainingQty = item?.RemainingQty });
     }
 
@@ -588,6 +598,7 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
     [HttpPost("serial-batches/{batchId:int}/issue")]
     public async Task<IActionResult> IssueSerialCode(int batchId, [FromBody] IssueSerialReq req)
     {
+        await using var tx = await db.LockCampaignsAsync(c => c.OrgId == tenant.OrgId);
         var batch = await db.SerialBatches.FirstOrDefaultAsync(x => x.Id == batchId);
         if (batch == null) return NotFound();
         var code = await db.SerialCodes.FirstOrDefaultAsync(c => c.BatchId == batchId && c.Status == "Generated");
@@ -597,6 +608,7 @@ public class Wave23Controller(AppDbContext db, ITenantContext tenant) : Controll
         code.IssuedAt = DateTime.UtcNow;
         batch.IssuedCount++;
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
         return Ok(code);
     }
 

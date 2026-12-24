@@ -172,4 +172,72 @@ public class PromoServiceTests
             Assert.Equal(vouchers1, await db.Vouchers.CountAsync());
         }
     }
+
+    [Fact]
+    public async Task OrgId_FromTheCaller_IsIgnored_ButPublicPlayGoesToTheCampaignOwner()
+    {
+        var (db, svc, conn) = NewSvc(); using (conn)
+        {
+            var other = Guid.NewGuid();
+            await RunningCampaign(db, svc);
+            db.Campaigns.Add(new Campaign { Code = "FAKE", Name = "Giả", OrgId = other });
+            await db.SaveChangesAsync();
+            var fake = await db.Campaigns.SingleAsync(c => c.Code == "FAKE");
+            fake.OrgId = other;
+            await db.SaveChangesAsync();
+            Assert.Equal(TenantContext.DefaultOrgId, fake.OrgId);
+
+            var guest = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(conn).Options, new TenantContext { OrgId = other });
+            Assert.True((await new PromoService(guest).PlayAsync("TET", "TEM-X", null, null)).ok);
+            Assert.Equal(TenantContext.DefaultOrgId, (await db.Entries.IgnoreQueryFilters().SingleAsync()).OrgId);
+            Assert.False((await new PromoService(guest).RedeemVoucherAsync("TET", "V1", null, null)).ok);
+        }
+    }
+
+    [Fact]
+    public async Task Prize_IsHandedOverOnce()
+    {
+        var (db, svc, conn) = NewSvc(); using (conn)
+        {
+            await RunningCampaign(db, svc);
+            await svc.PlayAsync("TET", "TEM1", null, null);
+            var id = (await db.Entries.SingleAsync()).Id;
+            Assert.True((await svc.SetClaimAsync(id, ClaimStatus.Claimed)).ok);
+            Assert.False((await svc.SetClaimAsync(id, ClaimStatus.Claimed)).ok);
+        }
+    }
+
+    [Fact]
+    public async Task DailyQuota_StopsThePrizeForToday()
+    {
+        var (db, svc, conn) = NewSvc(); using (conn)
+        {
+            var c = await RunningCampaign(db, svc);
+            (await db.Prizes.SingleAsync(p => p.CampaignId == c.Id)).DailyMaxQuota = 1;
+            await db.SaveChangesAsync();
+            Assert.True((await svc.PlayAsync("TET", "A", null, null)).win);
+            Assert.False((await svc.PlayAsync("TET", "B", null, null)).win);
+        }
+    }
+
+    [Theory]
+    [InlineData("service", null, true)]
+    [InlineData("VaiLa", null, true)]
+    [InlineData("User", "CHUA-GAN", true)]
+    [InlineData("User", "VINACORE", false)]
+    [InlineData("Warehouse", null, false)]
+    public void UnknownRoles_AndUnassignedAccounts_AreExternal(string role, string? tenant, bool external)
+    {
+        var id = new System.Security.Claims.ClaimsIdentity([new("role", role)], "test");
+        if (tenant != null) id.AddClaim(new("tenant", tenant));
+        Assert.Equal(external, AccessRules.IsExternal(new(id)));
+    }
+
+    [Theory]
+    [InlineData("Customer", true)]
+    [InlineData("Dealer,Guest", true)]
+    [InlineData("Dealer,Admin", false)]
+    [InlineData("User", false)]
+    public void OnlyOutsideRoles_AreExternal(string roles, bool external) =>
+        Assert.Equal(external, AccessRules.IsExternal(new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity([new("role", roles)], "t"))));
 }

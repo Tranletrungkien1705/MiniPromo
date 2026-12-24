@@ -484,9 +484,18 @@ public class PromoService(AppDbContext db, ITenantContext? tenant) : IPromoServi
 
     public async Task<PlayOutcome> PlayAsync(string campaignCode, string playCode, string? name, string? phone, string? deviceFingerprint, string? ipAddress, string? channel = null)
     {
+        await using var tx = await db.LockCampaignsAsync(x => x.Code == campaignCode);
+        var outcome = await PlayLockedAsync(campaignCode, playCode, name, phone, deviceFingerprint, ipAddress, channel);
+        await tx.CommitAsync();
+        return outcome;
+    }
+
+    private async Task<PlayOutcome> PlayLockedAsync(string campaignCode, string playCode, string? name, string? phone, string? deviceFingerprint, string? ipAddress, string? channel)
+    {
         if (string.IsNullOrWhiteSpace(playCode)) return new(false, "Cần nhập mã dự thưởng.", false, null, 0);
         var c = await GetByCodeAsync(campaignCode);
         if (c == null) return new(false, "Chiến dịch không tồn tại.", false, null, 0);
+        db.PublicOrg = c.OrgId;
 
         // Kiểm tra ngân sách trước khi chơi — tự động chuyển Paused nếu đã đạt 100%
         var spentBudget = await GetCampaignSpentAsync(c);
@@ -515,7 +524,12 @@ public class PromoService(AppDbContext db, ITenantContext? tenant) : IPromoServi
         if (!afOk) return new(false, afMsg!, false, null, 0);
 
         // Chọn giải bằng Cryptographic RNG trong phạm vi BudgetCap còn lại
-        var prizes = c.Prizes.Where(p => p.Remaining > 0 && (c.BudgetCap <= 0 || spentBudget + p.Value <= c.BudgetCap)).ToList();
+        var dayStart = DateTime.UtcNow.AddHours(7).Date.AddHours(-7); // ngày theo giờ Việt Nam
+        var wonToday = (await db.Entries.AsNoTracking().IgnoreQueryFilters()
+            .Where(e => e.CampaignId == c.Id && e.PrizeId != null && e.CreatedAt >= dayStart).Select(e => e.PrizeId!.Value).ToListAsync())
+            .GroupBy(id => id).ToDictionary(g => g.Key, g => g.Count());
+        var prizes = c.Prizes.Where(p => p.Remaining > 0 && (c.BudgetCap <= 0 || spentBudget + p.Value <= c.BudgetCap)
+            && !(p.DailyMaxQuota > 0 && wonToday.GetValueOrDefault(p.Id) >= p.DailyMaxQuota)).ToList();
         Prize? won = null;
         if (prizes.Count > 0)
         {
@@ -562,7 +576,6 @@ public class PromoService(AppDbContext db, ITenantContext? tenant) : IPromoServi
                 await db.Entry(won).ReloadAsync();
                 var newBudgetUsed = spentBudget + won.Value;
                 c.BudgetUsed = newBudgetUsed;
-                c.EstimatedGmv += Math.Round(won.Value * 3.5m, 0);
 
                 // Automatic Budget Cap Guard: đạt 100% BudgetCap -> tự động tạm dừng (Paused)
                 if (c.BudgetCap > 0 && newBudgetUsed >= c.BudgetCap)
@@ -624,10 +637,13 @@ public class PromoService(AppDbContext db, ITenantContext? tenant) : IPromoServi
     {
         var e = await db.Entries.FirstOrDefaultAsync(x => x.Id == entryId);
         if (e == null || e.Result != PlayResult.Win) return (false, "Không hợp lệ.");
-        e.Claim = status;
-        if (!string.IsNullOrWhiteSpace(notes)) e.ClaimNotes = notes.Trim();
-        if (status == ClaimStatus.Claimed) e.ClaimedAt = DateTime.UtcNow;
-        await db.SaveChangesAsync();
+        var note = string.IsNullOrWhiteSpace(notes) ? e.ClaimNotes : notes.Trim();
+        DateTime? at = status == ClaimStatus.Claimed ? DateTime.UtcNow : null;
+        // Ghi có điều kiện để hai người bấm cùng lúc không trao giải hai lần.
+        var updated = await db.Entries.Where(x => x.Id == entryId && x.Claim != status)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Claim, status).SetProperty(x => x.ClaimNotes, note).SetProperty(x => x.ClaimedAt, at));
+        if (updated != 1) return (false, status == ClaimStatus.Claimed ? "Giải này đã được trao trước đó." : "Lượt trúng đã ở trạng thái này.");
+        await db.Entry(e).ReloadAsync();
         return (true, status == ClaimStatus.Claimed ? "Đã trao giải." : "Đã cập nhật.");
     }
 
@@ -807,8 +823,16 @@ public class PromoService(AppDbContext db, ITenantContext? tenant) : IPromoServi
 
     public async Task<RedeemOutcome> RedeemVoucherAsync(string campaignCode, string voucherCode, string? customerName, string? phone, decimal orderAmount, string? orderRef)
     {
+        await using var tx = await db.LockCampaignsAsync(x => x.Code == campaignCode);
+        var outcome = await RedeemLockedAsync(campaignCode, voucherCode, customerName, phone, orderAmount, orderRef);
+        await tx.CommitAsync();
+        return outcome;
+    }
+
+    private async Task<RedeemOutcome> RedeemLockedAsync(string campaignCode, string voucherCode, string? customerName, string? phone, decimal orderAmount, string? orderRef)
+    {
         if (string.IsNullOrWhiteSpace(voucherCode)) return new(false, "Cần nhập mã voucher.", null, 0);
-        var c = await GetByCodeAsync(campaignCode);
+        var c = await db.Campaigns.Include(x => x.Prizes).FirstOrDefaultAsync(x => x.Code == campaignCode); // chỉ đổi mã của tổ chức mình
         if (c == null) return new(false, "Chiến dịch không tồn tại.", null, 0);
 
         var spent = await GetCampaignSpentAsync(c);

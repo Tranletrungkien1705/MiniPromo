@@ -145,7 +145,7 @@ public class ApiV1Controller(IPromoService svc, ICache cache, ITenantContext ten
     [HttpPost("campaigns/{id:int}/submit-approval")]
     public async Task<IActionResult> SubmitApproval(int id, [FromBody] ActorReq? r)
     {
-        var (ok, msg) = await svc.SubmitApprovalAsync(id, r?.Actor);
+        var (ok, msg) = await svc.SubmitApprovalAsync(id, WhoAmI ?? r?.Actor);
         if (ok) await InvalidateDash();
         return ok ? Ok(new { ok, msg }) : BadRequest(new { ok, error = msg });
     }
@@ -153,7 +153,7 @@ public class ApiV1Controller(IPromoService svc, ICache cache, ITenantContext ten
     [HttpPost("campaigns/{id:int}/approve")]
     public async Task<IActionResult> ApproveCampaign(int id, [FromBody] ActorReq? r)
     {
-        var (ok, msg) = await svc.ApproveCampaignAsync(id, r?.Actor);
+        var (ok, msg) = await svc.ApproveCampaignAsync(id, WhoAmI ?? r?.Actor);
         if (ok) await InvalidateDash();
         return ok ? Ok(new { ok, msg }) : BadRequest(new { ok, error = msg });
     }
@@ -408,6 +408,7 @@ public class ApiV1Controller(IPromoService svc, ICache cache, ITenantContext ten
     public async Task<IActionResult> Orgs([FromQuery] string? q = null, [FromQuery] int? page = null, [FromQuery] int? pageSize = null)
     {
         var all = (await svc.OrgsAsync())
+            .Where(o => AccessRules.IsAdmin(User) || o.Id == tenant.OrgId)
             .Where(o => string.IsNullOrWhiteSpace(q) || o.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || o.Code.Contains(q, StringComparison.OrdinalIgnoreCase))
             .Select(o => new
             {
@@ -476,6 +477,9 @@ public class ApiV1Controller(IPromoService svc, ICache cache, ITenantContext ten
         var svg = new SvgQRCode(qrData).GetGraphic(4, "#92400e", "#ffffff", true);
         return Content(svg, "image/svg+xml; charset=utf-8");
     }
+
+    // Tên người duyệt lấy từ phiên đăng nhập, không lấy tên tự khai trong thân yêu cầu.
+    private string? WhoAmI => User.FindFirst("name")?.Value ?? User.FindFirst("email")?.Value;
 
     private Task InvalidateDash() => cache.RemoveByPrefixAsync($"promo:dash:{tenant.OrgId}");
     private static string MaskKey(string key) => string.IsNullOrEmpty(key) ? "" : key.Length <= 8 ? "****" : $"{key[..7]}****{key[^4..]}";

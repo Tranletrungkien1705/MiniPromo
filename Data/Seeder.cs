@@ -7,6 +7,14 @@ public static class Seeder
 {
     public static async Task SeedAsync(AppDbContext db)
     {
+        // Hai tiến trình khởi động cùng lúc (rolling deploy) phải lần lượt tạo bảng và nạp dữ liệu
+        await using var startupLock = await VinaCore.Core.Data.VinaSafeMigrator.LockStartupAsync(Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.GetConnectionString(db.Database) ?? "", "minipromo");
+        db.Seeding = true; // dữ liệu mẫu tạo cho nhiều tổ chức cùng lúc
+        try { await SeedCoreAsync(db); } finally { db.Seeding = false; }
+    }
+
+    private static async Task SeedCoreAsync(AppDbContext db)
+    {
         await db.Database.EnsureCreatedAsync();
         await VinaCore.Data.VinaEfSchemaHealer.EnsureSchemaAsync(db);
         await MigrateSqliteAutoAsync(db);

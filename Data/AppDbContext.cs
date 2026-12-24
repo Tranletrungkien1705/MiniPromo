@@ -195,9 +195,23 @@ public class AppDbContext : DbContext
 
     public override int SaveChanges() { StampOrg(); return base.SaveChanges(); }
     public override Task<int> SaveChangesAsync(CancellationToken ct = default) { StampOrg(); return base.SaveChangesAsync(ct); }
+    internal bool Seeding;
+    /// <summary>Trang chơi công khai ghi vào tổ chức của chiến dịch, không theo phiên.</summary>
+    internal Guid? PublicOrg;
+
+    /// <summary>Mở giao dịch và khóa dòng chiến dịch: các lượt chơi, đổi mã, giữ hàng cùng lúc phải chờ nhau.</summary>
+    public async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> LockCampaignsAsync(System.Linq.Expressions.Expression<Func<Campaign, bool>> which)
+    {
+        var tx = await Database.BeginTransactionAsync();
+        await Campaigns.IgnoreQueryFilters().Where(which).ExecuteUpdateAsync(s => s.SetProperty(c => c.Code, c => c.Code));
+        return tx;
+    }
+
     private void StampOrg()
     {
+        if (Seeding) return;
         foreach (var e in ChangeTracker.Entries<IOrgOwned>())
-            if (e.State == EntityState.Added && e.Entity.OrgId == Guid.Empty) e.Entity.OrgId = _orgId;
+            if (e.State == EntityState.Added) e.Entity.OrgId = PublicOrg ?? _orgId; // không nhận mã tổ chức từ thân yêu cầu
+            else if (e.State == EntityState.Modified && e.Property(x => x.OrgId).IsModified) e.Entity.OrgId = e.Property(x => x.OrgId).OriginalValue;
     }
 }

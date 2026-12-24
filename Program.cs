@@ -91,14 +91,12 @@ var authPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuild
     })
     .Build();
 builder.Services.AddAuthorization(o => o.FallbackPolicy = authPolicy);
+// Kèm cookie thì chỉ nhận đúng địa chỉ của app. App khác chỉ mở liên kết sang đây, không gọi API từ trình duyệt.
+string[] corsHosts = ["minipromo.onrender.com", "vinacore-minipromo.vercel.app"];
+var corsLocal = !builder.Environment.IsProduction();
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
-    .SetIsOriginAllowed(origin =>
-    {
-        if (!Uri.TryCreate(origin, UriKind.Absolute, out var u)) return false;
-        var h = u.Host.ToLowerInvariant();
-        if (h == "localhost" || h == "127.0.0.1") return true;
-        return u.Scheme == Uri.UriSchemeHttps && h.EndsWith(".onrender.com");
-    })
+    .SetIsOriginAllowed(origin => Uri.TryCreate(origin, UriKind.Absolute, out var u)
+        && ((corsLocal && u.IsLoopback) || (u.Scheme == Uri.UriSchemeHttps && u.IsDefaultPort && corsHosts.Contains(u.Host))))
     .AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
@@ -141,7 +139,7 @@ builder.Services.AddVinaCorePlatform(opts =>
             ? authHeader["Bearer ".Length..].Trim()
             : http.Request.Headers["X-Api-Key"].FirstOrDefault();
 
-        if (!string.IsNullOrWhiteSpace(apiKey))
+        if (!string.IsNullOrWhiteSpace(apiKey) && !(TenantContext.IsSampleKey(apiKey) && http.RequestServices.GetRequiredService<IHostEnvironment>().IsProduction()))
         {
             using var scope = http.RequestServices.CreateScope();
             var ldb = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -223,8 +221,10 @@ app.Use(async (ctx, next) =>
 app.Use(async (ctx, next) =>
 {
     var headerKey = ctx.Request.Headers["X-Api-Key"].FirstOrDefault();
+    if (app.Environment.IsProduction() && TenantContext.IsSampleKey(headerKey)) headerKey = null;
     var key = headerKey;
     if (string.IsNullOrWhiteSpace(key)) ctx.Request.Cookies.TryGetValue(TenantContext.CookieName, out key);
+    if (app.Environment.IsProduction() && TenantContext.IsSampleKey(key) && !AccessRules.IsAdmin(ctx.User)) key = null;
     if (!string.IsNullOrWhiteSpace(key))
     {
         using var lookup = app.Services.CreateScope();
@@ -250,12 +250,39 @@ app.Use(async (ctx, next) =>
 
 app.UseAuthorization();
 
+app.Use(async (ctx, next) =>
+{
+    try { await next(); }
+    catch (DbUpdateException ex) when (!ctx.Response.HasStarted)
+    {
+        Log.Warning(ex, "Không ghi được dữ liệu {Path}", ctx.Request.Path);
+        ctx.Response.StatusCode = StatusCodes.Status409Conflict;
+        await ctx.Response.WriteAsJsonAsync(new { error = "Không lưu được: mã đã tồn tại hoặc thiếu dữ liệu bắt buộc." });
+    }
+});
+
+// Đại lý, khách hàng và khách chỉ quay thưởng và xem chương trình: không xem số điện thoại, giấy tờ của người khác, không sửa cấu hình.
+app.Use(async (ctx, next) =>
+{
+    var path = ctx.Request.Path;
+    var write = !HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method) && !HttpMethods.IsOptions(ctx.Request.Method);
+    string[] secret = ["/api/v1/entries", "/api/v1/claims", "/api/v1/anti-fraud", "/api/v1/antifraud-nd81", "/api/v1/bookings", "/api/v1/reengagements", "/api/v1/flash-sales", "/api/v1/serial-batches", "/api/v1/budget-ledgers", "/api/v1/export", "/api/v1/vouchers", "/api/v1/orgs"];
+    string[] open = ["/api/auth", "/api/v1/auth", "/api/play", "/api/v1/play", "/api/v1/public", "/api/v1/cart", "/api/v1/consent", "/api/v1/copilot", "/api/v1/saved-views"];
+    if (AccessRules.IsExternal(ctx.User) && path.StartsWithSegments("/api") && (secret.Any(p => path.StartsWithSegments(p)) || (write && !open.Any(p => path.StartsWithSegments(p)))))
+    {
+        ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await ctx.Response.WriteAsJsonAsync(new { error = "Tài khoản của bạn chỉ được xem chương trình và quay thưởng." });
+        return;
+    }
+    await next();
+});
+
 // Tạo, sửa, xóa, chuyển tổ chức và đổi khóa API chỉ dành cho quản trị viên.
 app.Use(async (ctx, next) =>
 {
     if (!HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method) && !HttpMethods.IsOptions(ctx.Request.Method)
         && (ctx.Request.Path.StartsWithSegments("/api/orgs") || ctx.Request.Path.StartsWithSegments("/api/v1/orgs"))
-        && !ctx.User.Claims.Any(c => (c.Type is "role" or ClaimTypes.Role) && (c.Value.ToUpperInvariant() is "ADMIN" or "SUPERADMIN" or "SYSTEMTENANTADMIN")))
+        && !AccessRules.IsAdmin(ctx.User))
     {
         ctx.Response.StatusCode = ctx.User.Identities.Any(i => i.IsAuthenticated) ? StatusCodes.Status403Forbidden : StatusCodes.Status401Unauthorized;
         await ctx.Response.WriteAsJsonAsync(new { error = "Chỉ quản trị viên được quản lý tổ chức." });
@@ -314,8 +341,8 @@ app.MapPost("/api/import/campaigns", async (List<ImportCampaignDto> rows, AppDbC
     var orgId = tc.OrgId;
     foreach (var row in rows)
     {
-        if (string.IsNullOrWhiteSpace(row.Code)) { skipped++; continue; }
-        if (await db.Campaigns.AnyAsync(c => c.OrgId == orgId && c.Code == row.Code.Trim())) { skipped++; continue; }
+        if (string.IsNullOrWhiteSpace(row?.Code)) { skipped++; continue; }
+        if (await db.Campaigns.IgnoreQueryFilters().AnyAsync(c => c.Code == row.Code.Trim())) { skipped++; continue; }
         var camp = new Campaign
         {
             OrgId = orgId, Code = row.Code.Trim(), Name = row.Name ?? row.Code.Trim(),
@@ -328,11 +355,11 @@ app.MapPost("/api/import/campaigns", async (List<ImportCampaignDto> rows, AppDbC
         db.Campaigns.Add(camp);
         await db.SaveChangesAsync();
         if (row.Prizes != null)
-            foreach (var p in row.Prizes)
+            foreach (var p in row.Prizes.Where(p => p is not null))
                 db.Prizes.Add(new Prize { OrgId = orgId, CampaignId = camp.Id, Name = p.Name ?? "", Tier = p.Tier ?? "Giải", Value = p.Value, Quantity = p.Quantity > 0 ? p.Quantity : 1, Weight = p.Weight > 0 ? p.Weight : 5 });
         if (row.Entries != null)
-            foreach (var e in row.Entries)
-                db.Entries.Add(new Entry { OrgId = orgId, CampaignId = camp.Id, Code = e.Code ?? Guid.NewGuid().ToString("N")[..12], CustomerName = e.CustomerName, Phone = e.Phone, Result = e.Win ? PlayResult.Win : PlayResult.Lose, PrizeName = e.Win ? (row.Prizes?.FirstOrDefault()?.Name) : null });
+            foreach (var e in row.Entries.Where(e => e is not null).DistinctBy(e => e.Code ?? Guid.NewGuid().ToString()))
+                db.Entries.Add(new Entry { OrgId = orgId, CampaignId = camp.Id, Code = e.Code ?? Guid.NewGuid().ToString("N")[..12], CustomerName = e.CustomerName, Phone = e.Phone, Result = e.Win ? PlayResult.Win : PlayResult.Lose, Claim = e.Win ? ClaimStatus.Pending : ClaimStatus.None, PrizeName = e.Win ? (row.Prizes?.FirstOrDefault(p => p is not null)?.Name) : null });
         await db.SaveChangesAsync();
         added++;
     }

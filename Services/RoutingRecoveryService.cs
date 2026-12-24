@@ -695,8 +695,11 @@ public class RoutingRecoveryService(
         if (booking == null)
             return (false, "Không tìm thấy lượt phân bổ.", null);
 
-        booking.Status = "Redeemed";
-        booking.UpdatedAt = DateTime.UtcNow;
+        var now = DateTime.UtcNow;
+        var updated = await db.PromoBookingAssignments.Where(b => b.Id == bookingId && b.Status != "Redeemed")
+            .ExecuteUpdateAsync(s => s.SetProperty(b => b.Status, "Redeemed").SetProperty(b => b.UpdatedAt, now), ct);
+        if (updated != 1) return (false, $"{booking.BookingCode} đã được đổi ưu đãi trước đó.", booking);
+        await db.Entry(booking).ReloadAsync(ct);
 
         var openLogs = await db.NoShowRecoveryLogs
             .Where(l => l.BookingId == booking.Id && (l.Status == "Queued" || l.Status == "Sent"))
@@ -955,6 +958,6 @@ public class RoutingRecoveryService(
         }
 
         await db.SaveChangesAsync(ct);
-        return (true, $"Đã thực thi bước {log.SequenceStep} ({log.Channel}) cho {log.CustomerName}.", log);
+        return (true, $"Đã ghi nhận bước {log.SequenceStep} ({log.Channel}) cho {log.CustomerName}. Ứng dụng chưa nối kênh gửi tin, nhân viên cần tự gửi cho khách.", log);
     }
 }

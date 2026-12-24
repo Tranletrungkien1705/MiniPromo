@@ -15,7 +15,7 @@ const BOOKING_STATUS_META = {
 
 const RECOVERY_STATUS_META = {
   Queued: { label: 'Chờ gửi', css: 'warning' },
-  Sent: { label: 'Đã gửi', css: 'info' },
+  Sent: { label: 'Đã ghi nhận gửi tay', css: 'info' },
   Converted: { label: 'Đã chuyển đổi', css: 'success' },
   Cancelled: { label: 'Đã hủy', css: 'secondary' }
 }
@@ -814,7 +814,7 @@ export function NoShowWorkflow({ campaigns, onChanged, onError }) {
           <select value={status} onChange={e => { setStatus(e.target.value); setPage(1) }}>
             <option value="">— Tất cả —</option>
             <option value="Queued">Chờ gửi</option>
-            <option value="Sent">Đã gửi</option>
+            <option value="Sent">Đã ghi nhận gửi tay</option>
             <option value="Converted">Đã chuyển đổi</option>
           </select>
         </div>
@@ -865,7 +865,7 @@ export function NoShowWorkflow({ campaigns, onChanged, onError }) {
                       {item.status !== 'Converted' && item.status !== 'Cancelled' && (
                         <>
                           <button type="button" className="btn ghost xs" disabled={busy} onClick={() => advance(item, 'send')}>
-                            {item.status === 'Queued' ? 'Gửi ngay' : 'Bước tiếp ›'}
+                            {item.status === 'Queued' ? 'Ghi nhận đã gửi' : 'Bước tiếp ›'}
                           </button>
                           <button type="button" className="btn success xs" disabled={busy} onClick={() => advance(item, 'convert')}>
                             Đã chốt
