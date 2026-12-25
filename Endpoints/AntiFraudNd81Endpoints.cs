@@ -886,7 +886,7 @@ public static class AntiFraudNd81Endpoints
 {
     public static IEndpointRouteBuilder MapAntiFraudNd81Endpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/v1/antifraud-nd81")
+        var group = app.MapGroup("/api/v1/antifraud-nd81").AddEndpointFilter(MiniPromo.Services.SessionTenant.HomeOnly)
             .WithTags("Anti-Fraud Voucher Guard & NĐ 81/128")
             .RequireAuthorization();
 

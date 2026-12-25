@@ -250,6 +250,7 @@ app.Use(async (ctx, next) =>
 });
 
 app.UseAuthorization();
+app.Use(MiniPromo.Services.SessionTenant.InvokeAsync);
 
 app.Use(async (ctx, next) =>
 {
