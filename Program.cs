@@ -208,6 +208,7 @@ app.UseFleetObs();
 FleetObs.ReportLicense(ssoAuthority, "minipromo");
 app.UseCors();
 app.UseAuthentication();
+app.Use(MiniPromo.Services.CopilotGate.InvokeAsync);
 
 app.Use(async (ctx, next) =>
 {
